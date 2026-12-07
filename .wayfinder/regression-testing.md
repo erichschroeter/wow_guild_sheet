@@ -1,8 +1,8 @@
 # Isolated regression testing options
 
 Label: `wayfinder:research`
-Status: open
-Assignee: unassigned
+Status: closed
+Assignee: Copilot (research)
 Blocked by: none
 Parent: [Guild worksheet implementation plan](map.md)
 
@@ -17,3 +17,7 @@ How can isolated, repeatable regression tests exercise the proposed Blizzard-to-
 - Fixture tests cannot establish actual API availability, permissions, or deployed-runtime behavior. Keep live integration checks separate, using dedicated test credentials and a disposable or staging spreadsheet. [Apps Script triggers](https://developers.google.com/apps-script/guides/triggers/installable), [Sheets values guide](https://developers.google.com/workspace/sheets/api/guides/values)
 
 This is preliminary, not a resolution. The available research agent did not have the required research skill or a Git branch; source-specific fixtures remain provisional until the Blizzard API is verified.
+
+## Resolution
+
+Isolated regression tests can cover deterministic data transformation, mocked I/O, retry behavior, preservation of manual fields, and multi-cell Apps Script edit events without production credentials or sheet writes. Live permissions, authorization, edit-trigger delivery, and API availability require separate integration tests against a disposable Sheet. See [the primary-source research](research/regression-testing.md); exact acceptance criteria remain open.

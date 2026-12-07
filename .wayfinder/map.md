@@ -22,6 +22,7 @@ An implementation-ready handoff for a GitHub-hosted project that maintains a Goo
 - [Google Sheets deployment and credential options](deployment-and-credentials.md): Automated deployment and refresh are feasible with either Actions or Apps Script, subject to different security and operational constraints.
 - [Automation and credential security](automation-security.md): The initial daily/manual refresh plan uses Python on GitHub Actions, OIDC for Google, a protected Blizzard secret, and owner-controlled refresh; pause if free operation is not verified. Immediate edit-triggered refresh needs a separate decision.
 - [Immediate Google Sheets edit-trigger options](immediate-edit-trigger-options.md): Installable Apps Script triggers can react to edits, but editor access and secret isolation need a tested design; GitHub Actions alone is not edit-triggered.
+- [Isolated regression testing options](regression-testing.md): Fixtures and mocked services can isolate regression tests; live permissions, deployed triggers, and API availability need separate non-production integration checks.
 
 ## Not yet specified
 
