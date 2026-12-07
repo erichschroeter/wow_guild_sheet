@@ -3,7 +3,7 @@
 Label: `wayfinder:grilling`
 Status: open
 Assignee: unassigned
-Blocked by: [Blizzard character data availability](blizzard-data-source.md), [Tracked roster ownership and identity](tracked-roster.md)
+Blocked by: [Blizzard character data availability](blizzard-data-source.md), [Validate Forever character API access](validate-forever-api.md), [Tracked roster ownership and identity](tracked-roster.md)
 Parent: [Guild worksheet implementation plan](map.md)
 
 ## Question

@@ -18,6 +18,9 @@ An implementation-ready handoff for a GitHub-hosted project that maintains a Goo
 
 ## Decisions so far
 
+- [Blizzard character data availability](blizzard-data-source.md): Official guidance is available, but Forever endpoints and fields need authenticated verification.
+- [Google Sheets deployment and credential options](deployment-and-credentials.md): Automated deployment and refresh are feasible with either Actions or Apps Script, subject to different security and operational constraints.
+
 ## Not yet specified
 
 - The exact handoff details, data mappings, and operational procedures depend on the source's supported data and the deployment architecture.

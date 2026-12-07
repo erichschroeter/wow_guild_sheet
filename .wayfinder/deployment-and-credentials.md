@@ -1,8 +1,8 @@
 # Google Sheets deployment and credential options
 
 Label: `wayfinder:research`
-Status: open
-Assignee: unassigned
+Status: closed
+Assignee: Erich Schroeter
 Blocked by: none
 Parent: [Guild worksheet implementation plan](map.md)
 
@@ -18,4 +18,6 @@ What supported approaches connect a public GitHub repository to a Google Sheet, 
 - Consider GitHub OIDC and Google Workload Identity Federation instead of long-lived Google service-account keys. Google's documented clasp CI flow stores an OAuth credential in GitHub Secrets. Repository writers can access secrets through workflows; bound-sheet editors can edit the script, so script properties are not a strong boundary against them. [OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-google-cloud-platform), [clasp CI](https://developers.google.com/apps-script/guides/clasp#cicd_for_apps_script_with_clasp_and_github_actions), [secure use](https://docs.github.com/en/actions/reference/security/secure-use), [bound scripts](https://developers.google.com/apps-script/guides/bound)
 - Sheets API scopes apply to entire spreadsheet files, not individual tabs; quotas and execution limits apply. [Sheets scopes](https://developers.google.com/workspace/sheets/api/scopes), [Sheets quotas](https://developers.google.com/workspace/sheets/api/limits), [Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas)
 
-This is preliminary, not a resolution. The available research agent did not have the required research skill or a Git branch. Verify the selected clasp version's bound-script creation support and whether the chosen deployment flow supports OIDC.
+## Resolution
+
+Both GitHub Actions with the Sheets API and Git-managed Apps Script with `clasp` can avoid manual copy/paste. They differ in scheduling, manual access, authorization, credential exposure, and deployment semantics. Google Workload Identity Federation is an option for a Sheets API service account; do not assume it works with `clasp`. See the [research findings](research/google-sheets-deployment.md) for sources, constraints, and remaining end-to-end verification.

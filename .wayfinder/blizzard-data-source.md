@@ -1,8 +1,8 @@
 # Blizzard character data availability
 
 Label: `wayfinder:research`
-Status: open
-Assignee: unassigned
+Status: closed
+Assignee: Erich Schroeter
 Blocked by: none
 Parent: [Guild worksheet implementation plan](map.md)
 
@@ -17,4 +17,8 @@ Which official Blizzard APIs cover WoW Forever Normal in North America, and can 
 - The same report describes delayed character availability and missing lookups. A 404 should not automatically be treated as proof that a character was deleted.
 - Blizzard requires a registered Battle.net developer client and confidential credentials. Verify the specific OAuth flow, permissions, quotas, and retention requirements for this use. [Developer API terms](https://www.blizzard.com/en-us/legal/a2989b50-5f16-43b1-abec-2ae17cc09dd6/blizzard-developer-api-terms-of-use), [community namespace discussion](https://us.forums.blizzard.com/en/blizzard/t/world-of-warcraft-forever-api-namespace/59774)
 
-This is preliminary, not a resolution. The available research agent did not have the required research skill or a Git branch. No authenticated request or representative character was available to verify endpoints, schemas, identifiers, fields, or refresh latency; the developer portal rendered only its JavaScript shell during research.
+These preliminary findings did not include authenticated verification.
+
+## Resolution
+
+Research identified official identity, OAuth, limits, and retention guidance, plus community-reported but undocumented Forever endpoints. No authenticated Forever request was made, so supported fields and endpoint behavior remain unverified. See [the research findings](research/blizzard-data-source.md); [Validate Forever character API access](validate-forever-api.md) tracks the necessary live verification.
