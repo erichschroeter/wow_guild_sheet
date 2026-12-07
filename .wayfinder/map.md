@@ -24,6 +24,7 @@ An implementation-ready handoff for a GitHub-hosted project that maintains a Goo
 - [Immediate Google Sheets edit-trigger options](immediate-edit-trigger-options.md): Installable Apps Script triggers can react to edits, but editor access and secret isolation need a tested design; GitHub Actions alone is not edit-triggered.
 - [Isolated regression testing options](regression-testing.md): Fixtures and mocked services can isolate regression tests; live permissions, deployed triggers, and API availability need separate non-production integration checks.
 - [Tracked roster ownership and identity](tracked-roster.md): The editable Sheet tab tracks one character per row, links alts to mains, preserves data on rename, and allows any editor to permanently delete a row.
+- [Validate Forever character API access](validate-forever-api.md): Authenticated Forever character routes worked for one character; status semantics and several field interpretations still need clarification.
 
 ## Not yet specified
 

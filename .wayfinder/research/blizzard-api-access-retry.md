@@ -35,6 +35,10 @@ The profile returned name, surname, class, level, character ID, and ruleset fiel
 
 The status response contained `id` and `is_valid`; `is_valid` was true, and its ID matched the profile ID. This snapshot does not verify how Forever status behaves on deletion, whether its semantics match documented realm-based status, or whether the ID persists through a rename. Attunement cannot be inferred merely from successful quest or equipment requests; refresh latency and completeness of the desired fields remain unverified.
 
+On a follow-up sample, exactly one specialization group had `is_active: true`, and its nonempty `specializations` entries exposed `specialization_name`, `spent_points`, and `talents`. Whether these fields identify the user's intended specialization accurately was not compared with the game. Equipment entries included item, name, slot, quality, and stats fields. Profession tier entries included `skill_points` and `max_skill_points`; completed-quest entries included ID and name. These field-presence observations do not establish completeness or ongoing support.
+
+In one reversible test, the user changed one equipped item and logged out. The equipment fingerprint changed on the first subsequent API check; the user estimated that check occurred less than one minute after logout. The exact logout-to-check interval was not measured, and one result is not a refresh-time guarantee.
+
 ## Safe local next steps
 
 1. The user independently visits [API Access](https://community.developer.battle.net/access/clients), signs in, reviews the terms and creates a client following the guide. Keep the ID and secret in their password manager; do not send them to the coordinator, chat, source repository or shared logs. Redirect URI requirements for a client-credentials-only registration should be resolved from the actual form; no user redirect is involved in this grant.
