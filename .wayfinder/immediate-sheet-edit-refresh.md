@@ -12,7 +12,7 @@ Given the requirement that a character's Armory data populate immediately after 
 
 ## Resolution
 
-Use an owner-installed, bound Apps Script edit trigger to start a Blizzard lookup when a character is added or changed. The trigger starts promptly, but the availability and freshness of Blizzard data are not guaranteed. Show pending or error states when lookup data is unavailable, preserve teammate-entered data, and coordinate updates with the separate daily Python/GitHub Actions job.
+Use an owner-installed, bound Apps Script edit trigger to start a Blizzard lookup when a character is added or changed. The trigger starts promptly, but the availability and freshness of Blizzard data are not guaranteed. Show pending or error states when lookup data is unavailable and target only imported-data/status cells. Updates from this trigger and the separate daily Python/GitHub Actions job use the best-effort safeguards in [Concurrent Sheet update design](sheet-concurrency-decision.md), not a shared lock.
 
 Store the Blizzard client secret outside source control in Apps Script Script Properties, separately from the GitHub Actions secret. The user explicitly accepts that invited spreadsheet editors can edit bound script code, potentially obtain that secret, and exercise the trigger owner's authorized permissions. GitHub-reviewed script changes are an operating convention, not an enforceable boundary. Keep script permissions as limited as practical.
 
