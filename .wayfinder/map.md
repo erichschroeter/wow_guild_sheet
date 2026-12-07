@@ -26,6 +26,8 @@ An implementation-ready handoff for a GitHub-hosted project that maintains a Goo
 - [Tracked roster ownership and identity](tracked-roster.md): The editable Sheet tab tracks one character per row, links alts to mains, preserves data on rename, and allows any editor to permanently delete a row.
 - [Validate Forever character API access](validate-forever-api.md): Authenticated Forever character routes worked for one character; status semantics and several field interpretations still need clarification.
 - [Immediate sheet-edit refresh architecture](immediate-sheet-edit-refresh.md): Use a bound Apps Script trigger with explicitly accepted editor access to owner-authorized code and secrets; retain Python daily refresh.
+- [Refresh behavior and failure handling](refresh-operations.md): Use visible per-section freshness and bounded retries, preserve eligible stale/manual data, and prevent outdated writes; concurrency feasibility remains open.
+- [Concurrent Sheet update safeguards](sheet-concurrency-research.md): Sheets batches and Apps Script locks cannot by themselves prevent races with unrestricted human edits; the workflow and guarantees need a decision.
 
 ## Not yet specified
 
