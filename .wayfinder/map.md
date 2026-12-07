@@ -12,7 +12,7 @@ An implementation-ready handoff for a GitHub-hosted project that maintains a Goo
 - Official Blizzard WoW Forever, Normal ruleset, North America. Blizzard describes rulesets rather than traditional realms; API behavior still needs verification.
 - Public GitHub repository; sheet viewable by anyone with the link, with editing restricted to invited people.
 - Desired fields: name, class, specialization, level, gear, professions, raid availability, and attunements. Keep teammate-entered information separate from imported data.
-- Target daily automatic refresh and a manual trigger. Compare automatic code deployment and manual copy/paste rather than assuming either is necessary.
+- Target daily automatic refresh and a manual trigger, plus immediate character lookups when an editor adds a guildmate. Compare automatic code deployment and manual copy/paste rather than assuming either is necessary.
 - Consult the grilling and domain-modeling skills for decision tickets.
 - Local Markdown is the fallback tracker: each linked file is an issue; its status, assignee, labels, and blockers are in its header. Open, unassigned issues whose blockers are closed form the frontier. Record resolutions in the issue, then close it and add a linked gist below.
 
@@ -20,7 +20,7 @@ An implementation-ready handoff for a GitHub-hosted project that maintains a Goo
 
 - [Blizzard character data availability](blizzard-data-source.md): Official guidance is available, but Forever endpoints and fields need authenticated verification.
 - [Google Sheets deployment and credential options](deployment-and-credentials.md): Automated deployment and refresh are feasible with either Actions or Apps Script, subject to different security and operational constraints.
-- [Automation and credential security](automation-security.md): Use a Python GitHub Actions client with Sheets API, OIDC for Google, a protected Blizzard secret, and owner-controlled refresh; pause if free operation is not verified.
+- [Automation and credential security](automation-security.md): The initial daily/manual refresh plan uses Python on GitHub Actions, OIDC for Google, a protected Blizzard secret, and owner-controlled refresh; pause if free operation is not verified. Immediate edit-triggered refresh needs a separate decision.
 
 ## Not yet specified
 
