@@ -7,3 +7,9 @@ The curated list of characters included in the guild worksheet, maintained separ
 
 **In-game guild roster**:
 The characters belonging to a guild in World of Warcraft.
+
+**Main character**:
+A teammate's designated primary character in the tracked roster.
+
+**Alt character**:
+Another tracked character associated with a teammate's main character.
