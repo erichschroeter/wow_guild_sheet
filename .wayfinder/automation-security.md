@@ -1,11 +1,19 @@
 # Automation and credential security
 
 Label: `wayfinder:grilling`
-Status: open
-Assignee: unassigned
+Status: closed
+Assignee: Erich Schroeter
 Blocked by: [Google Sheets deployment and credential options](deployment-and-credentials.md)
 Parent: [Guild worksheet implementation plan](map.md)
 
 ## Question
 
 Which deployment and refresh architecture should the implementation use, how will code changes reach the sheet, and how will credentials and permissions be managed safely with a public GitHub repository and a link-viewable sheet?
+
+## Resolution
+
+Use a Python program run by GitHub Actions to write to the Google Sheet with the Sheets API. The user's Gmail account owns the sheet; it does not supply a password or personal credential to automation. Share the sheet with an automation service account. Prefer GitHub OIDC and Google Workload Identity Federation for short-lived Google credentials; store the Blizzard client secret in GitHub Actions Secrets. Never commit credentials or expose privileged secrets to untrusted pull-request code or logs.
+
+Run regression checks on pull requests and refresh only from merged default-branch code. The owner alone administers the repository and manually starts refreshes using `workflow_dispatch`. Invited sheet editors can edit; anyone with the link can view. Before provisioning or enabling anything, verify that the complete setup and expected usage are free. If a necessary component incurs cost, pause for the user's approval rather than enable billing or silently change the architecture.
+
+These are planning decisions, not a deployment. See [Google Sheets deployment and credential options](research/google-sheets-deployment.md) for security boundaries and operational caveats, including the need to verify OAuth scopes, spreadsheet access, and OIDC integration in a non-production setup.

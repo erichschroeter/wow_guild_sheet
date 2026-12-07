@@ -20,6 +20,7 @@ An implementation-ready handoff for a GitHub-hosted project that maintains a Goo
 
 - [Blizzard character data availability](blizzard-data-source.md): Official guidance is available, but Forever endpoints and fields need authenticated verification.
 - [Google Sheets deployment and credential options](deployment-and-credentials.md): Automated deployment and refresh are feasible with either Actions or Apps Script, subject to different security and operational constraints.
+- [Automation and credential security](automation-security.md): Use a Python GitHub Actions client with Sheets API, OIDC for Google, a protected Blizzard secret, and owner-controlled refresh; pause if free operation is not verified.
 
 ## Not yet specified
 
