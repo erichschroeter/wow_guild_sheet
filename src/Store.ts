@@ -37,6 +37,7 @@ namespace Store {
   const RESISTANCE_FIELDS = [
     'fireResistance', 'frostResistance', 'natureResistance', 'shadowResistance', 'arcaneResistance',
   ] as const;
+  const COMPACT_COLUMN_WIDTHS = {level: 40, resistance: 64};
   const INTERNAL_FIELDS = ['rowId', 'requestId', 'importedName', 'characterId'] as const;
   const SECTION_COLUMNS = {
     profile: {status: 'profileStatus', updatedAt: 'profileAt'},
@@ -191,6 +192,12 @@ namespace Store {
       const roster = makeSheet('Roster', ROSTER_HEADERS);
       makeSheet('Gear', GEAR_HEADERS);
       makeSheet('Refresh status', STATUS_HEADERS);
+      roster.setColumnWidth(COL.level + 1, COMPACT_COLUMN_WIDTHS.level);
+      RESISTANCE_FIELDS.forEach(field => {
+        const column = COL[field] + 1;
+        roster.setColumnWidth(column, COMPACT_COLUMN_WIDTHS.resistance);
+        roster.getRange(1, column).setWrap(true);
+      });
       roster.hideColumns(COL[INTERNAL_FIELDS[0]] + 1, INTERNAL_FIELDS.length);
     });
   }

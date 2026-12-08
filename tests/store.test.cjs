@@ -4,7 +4,15 @@ const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 
 class Sheet {
-  constructor(name) { this.name = name; this.rows = []; this.maxColumns = 26; this.failMoveAfter = 0; this.moveCount = 0; }
+  constructor(name) {
+    this.name = name;
+    this.rows = [];
+    this.maxColumns = 26;
+    this.failMoveAfter = 0;
+    this.moveCount = 0;
+    this.columnWidths = new Map();
+    this.wrappedColumns = new Set();
+  }
   getName() { return this.name; }
   getLastRow() {
     let last = this.rows.length;
@@ -35,8 +43,13 @@ class Sheet {
         return this;
       },
       setValue(value) { return this.setValues([[value]]); },
+      setWrap(wrap) {
+        if (row === 1 && height === 1 && width === 1 && wrap) sheet.wrappedColumns.add(col);
+        return this;
+      },
     };
   }
+  setColumnWidth(column, width) { this.columnWidths.set(column, width); }
   setFrozenRows() {}
   hideColumns() {}
   getMaxColumns() { return this.maxColumns; }
@@ -125,6 +138,18 @@ test('new names preserve manual cells and writes only the intended imported fiel
     'Professions status', 'Professions updated', 'Onyxia updated',
     'Row ID', 'Request ID', 'Imported name', 'Character ID',
   ]);
+});
+
+test('setup keeps level and resistance columns compact and wraps resistance headers', () => {
+  const h = harness();
+  assert.equal(h.roster.columnWidths.get(col(h.roster, 'lvl')), 40);
+  for (const header of [
+    'Fire resistance', 'Frost resistance', 'Nature resistance', 'Shadow resistance', 'Arcane resistance',
+  ]) {
+    const column = col(h.roster, header);
+    assert.equal(h.roster.columnWidths.get(column), 64);
+    assert.equal(h.roster.wrappedColumns.has(column), true);
+  }
 });
 
 test('rename clears imported data and stale writes cannot attach to the new name', () => {
