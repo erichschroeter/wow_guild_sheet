@@ -20,19 +20,20 @@ An implementation-ready handoff for a GitHub-hosted project that maintains a Goo
 
 - [Blizzard character data availability](blizzard-data-source.md): Official guidance is available, but Forever endpoints and fields need authenticated verification.
 - [Google Sheets deployment and credential options](deployment-and-credentials.md): Automated deployment and refresh are feasible with either Actions or Apps Script, subject to different security and operational constraints.
-- [Automation and credential security](automation-security.md): Daily/manual refresh uses Python on GitHub Actions, OIDC for Google, a protected Blizzard secret, and owner-controlled refresh; pause if free operation is not verified.
+- [Automation and credential security](automation-security.md): Record the original hybrid security decision; its Python/OIDC choices were superseded by Apps Script-only refresh.
 - [Immediate Google Sheets edit-trigger options](immediate-edit-trigger-options.md): Installable Apps Script triggers can react to edits, but editor access and secret isolation need a tested design; GitHub Actions alone is not edit-triggered.
 - [Isolated regression testing options](regression-testing.md): Fixtures and mocked services can isolate regression tests; live permissions, deployed triggers, and API availability need separate non-production integration checks.
 - [Tracked roster ownership and identity](tracked-roster.md): The editable Sheet tab tracks one character per row, links alts to mains, preserves data on rename, and allows any editor to permanently delete a row.
 - [Validate Forever character API access](validate-forever-api.md): Authenticated Forever character routes worked for one character; status semantics and several field interpretations still need clarification.
-- [Immediate sheet-edit refresh architecture](immediate-sheet-edit-refresh.md): Use a bound Apps Script trigger with explicitly accepted editor access to owner-authorized code and secrets; retain Python daily refresh.
+- [Immediate sheet-edit refresh architecture](immediate-sheet-edit-refresh.md): Use a bound Apps Script trigger with explicitly accepted editor access to owner-authorized code and secrets.
 - [Refresh behavior and failure handling](refresh-operations.md): Use visible per-section freshness and bounded retries, preserve eligible stale/manual data, and apply best-effort safeguards against outdated writes.
 - [Concurrent Sheet update safeguards](sheet-concurrency-research.md): Sheets batches and Apps Script locks cannot by themselves prevent races with unrestricted human edits; the workflow and guarantees need a decision.
-- [Concurrent Sheet update design](sheet-concurrency-decision.md): Keep direct Sheet editing and simple direct writers, accepting residual races despite identity checks and narrow writes.
+- [Concurrent Sheet update design](sheet-concurrency-decision.md): Keep direct Sheet editing and best-effort safeguards, accepting residual races with human edits.
 - [Worksheet data and manual inputs](worksheet-data.md): Define roster and gear fields, manual role/spec/notes, gear-only resistances, and evidence-based Onyxia quest progress.
 - [Equipped gear resistance mapping](gear-resistance-mapping.md): Public references do not establish complete Forever resistance or enchantment semantics; unverified totals remain Unknown.
 - [Onyxia quest progress mapping](onyxia-quest-mapping.md): Blizzard describes faction questlines and the amulet requirement, but Forever quest IDs and completed-quest completeness remain unverified.
-- [Regression and acceptance criteria](test-acceptance.md): Require isolated Python and Apps Script checks before merge and separate owner-controlled live checks before use and after relevant integration changes.
+- [Regression and acceptance criteria](test-acceptance.md): Require isolated Apps Script checks before merge and separate owner-controlled live checks before use and after relevant integration changes.
+- [Apps Script-only refresh architecture](apps-script-only-refresh.md): Use bound Apps Script for all refreshes, with bounded continuation, script coordination, and unverified no-billing feasibility.
 
 ## Not yet specified
 
