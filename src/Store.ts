@@ -1,60 +1,92 @@
 namespace Store {
   export interface Ticket {rowId: string; name: string; requestId: string}
   const ROSTER_HEADERS = [
-    'Character', 'Main character', 'Role', 'Spec / build', 'Notes',
-    'Class', 'Level', 'Primary professions', 'Fire resistance', 'Frost resistance',
-    'Nature resistance', 'Shadow resistance', 'Arcane resistance', 'Onyxia attuned',
-    'Profile status', 'Profile updated', 'Gear status', 'Gear updated',
-    'Professions status', 'Professions updated', 'Row ID', 'Request ID', 'Imported name', 'Character ID', 'Onyxia updated',
+    'Character', 'lvl', 'Class', 'Onyxia Attuned', 'Role', 'Spec/build', 'Notes',
+    'Main character', 'Primary professions', 'Fire resistance', 'Frost resistance',
+    'Nature resistance', 'Shadow resistance', 'Arcane resistance', 'Profile status', 'Profile updated',
+    'Gear status', 'Gear updated', 'Professions status', 'Professions updated', 'Onyxia updated',
+    'Row ID', 'Request ID', 'Imported name', 'Character ID',
   ];
   const GEAR_HEADERS = ['Row ID', 'Character', ...Core.SLOTS, 'Updated'];
   const STATUS_HEADERS = ['Refresh status', 'Details'];
-  const COL = {name: 0, className: 5, level: 6, professions: 7, resistances: 8, attuned: 13, profileStatus: 14,
-    profileAt: 15, gearStatus: 16, gearAt: 17, professionsStatus: 18, professionsAt: 19,
-    rowId: 20, requestId: 21, importedName: 22, characterId: 23, attunementAt: 24};
+  const COL = {name: 0, level: 1, className: 2, attuned: 3, role: 4, spec: 5, notes: 6, main: 7,
+    professions: 8, resistances: 9, profileStatus: 14, profileAt: 15, gearStatus: 16, gearAt: 17,
+    professionsStatus: 18, professionsAt: 19, attunementAt: 20, rowId: 21, requestId: 22,
+    importedName: 23, characterId: 24};
 
   function ensureRosterSchema(target: GoogleAppsScript.Spreadsheet.Sheet): void {
-    const width = Math.min(target.getMaxColumns(), ROSTER_HEADERS.length + 1);
-    const existing = target.getRange(1, 1, 1, width).getValues()[0];
-    if (ROSTER_HEADERS.every((header, i) => existing[i] === header)) return;
-    const previous = ROSTER_HEADERS.slice();
-    previous.splice(COL.profileStatus, 0, 'Onyxia status');
-    const legacy = previous.slice(0, -1);
-    legacy[COL.attuned] = 'Onyxia progress';
-    legacy[COL.profileStatus] = 'Onyxia readiness';
-    const isPrevious = previous.every((header, i) => existing[i] === header);
-    const isLegacy = legacy.every((header, i) => existing[i] === header);
-    const unused = isLegacy && width > legacy.length
-      ? target.getRange(1, legacy.length + 1, target.getLastRow(), 1).getValues() : [];
-    if (!isPrevious && (!isLegacy || unused.some(row => row[0] !== ''))) {
-      throw new Error('Roster already exists with different headers or occupied migration column; no changes made.');
+    const lastColumn = target.getLastColumn();
+    const headers = target.getRange(1, 1, 1, lastColumn).getValues()[0] as string[];
+    const aliases: Record<string, string> = {
+      'Level': 'lvl', 'Onyxia progress': 'Onyxia Attuned',
+      'Onyxia attuned': 'Onyxia Attuned', 'Spec / build': 'Spec/build',
+    };
+    const obsolete = new Set(['Onyxia status', 'Onyxia readiness']);
+    if (ROSTER_HEADERS.every((header, i) => headers[i] === header) &&
+        !headers.slice(ROSTER_HEADERS.length).some(header => obsolete.has(header))) return;
+
+    const positions = new Map<string, number>();
+    let finalKnownColumn = 0;
+    for (let i = 0; i < headers.length; i++) {
+      if (obsolete.has(headers[i])) continue;
+      const header = aliases[headers[i]] || headers[i];
+      if (header && ROSTER_HEADERS.includes(header)) {
+        if (positions.has(header)) throw new Error(`Duplicate Roster header "${header}"; no changes made.`);
+        positions.set(header, i + 1);
+        finalKnownColumn = i + 1;
+      }
+    }
+    const missing = ROSTER_HEADERS.filter(header => header !== 'Onyxia updated' && !positions.has(header));
+    const unknown = headers.slice(0, finalKnownColumn).some((header, i) =>
+      header && !obsolete.has(header) && !ROSTER_HEADERS.includes(aliases[header] || header));
+    if (missing.length || unknown) {
+      throw new Error(`Roster already exists with different headers (${missing.join(', ') || 'unrecognized column'}); no changes made.`);
+    }
+
+    const obsoleteColumns = headers.flatMap((header, i) => obsolete.has(header) ? [i + 1] : []);
+    const rowCount = target.getLastRow() - 1;
+    const onyxiaStatuses = rowCount > 0
+      ? obsoleteColumns.map(column => target.getRange(2, column, rowCount, 1).getValues().map(row => String(row[0] || '')))
+      : [];
+    for (let i = 0; i < headers.length; i++) {
+      const canonical = aliases[headers[i]];
+      if (canonical) target.getRange(1, i + 1).setValue(canonical);
+    }
+    obsoleteColumns.slice().reverse().forEach(column => target.deleteColumn(column));
+
+    if (!positions.has('Onyxia updated')) {
+      target.insertColumnBefore(COL.attunementAt + 1);
+      target.getRange(1, COL.attunementAt + 1).setValue('Onyxia updated');
     }
     const count = target.getLastRow() - 1;
-    if (count > 0) {
-      const values = target.getRange(2, COL.resistances + 1, count, 8).getValues();
-      values.forEach((row, i) => {
-        row.slice(0, 5).forEach((value, j) => {
-          if (typeof value === 'string' && /^~-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value)) {
-            const number = Number(value.slice(1));
-            if (Number.isFinite(number)) target.getRange(i + 2, COL.resistances + j + 1).setValue(number);
-          }
-        });
-        const onyxiaStatus = String(row[6] || '');
-        const profileStatus = String(row[7] || '');
-        if (profileStatus === 'Fresh' && onyxiaStatus !== 'Fresh') {
-          const status = /^(Stale|Error): /.test(onyxiaStatus)
-            ? onyxiaStatus.replace(/^(Stale|Error): /, '$1: Onyxia: ') : 'Pending: Onyxia';
-          target.getRange(i + 2, COL.profileStatus + 2).setValue(status);
-        }
-      });
+    for (let i = 0; i < ROSTER_HEADERS.length; i++) {
+      const current = target.getRange(1, 1, 1, target.getLastColumn()).getValues()[0] as string[];
+      const source = current.indexOf(ROSTER_HEADERS[i]) + 1;
+      if (!source) throw new Error(`Missing Roster header "${ROSTER_HEADERS[i]}" during migration.`);
+      if (source !== i + 1) target.moveColumns(target.getRange(1, source, target.getMaxRows(), 1), i + 1);
     }
-    target.deleteColumn(COL.profileStatus + 1);
+    for (let i = 0; i < count; i++) {
+      for (let school = 0; school < 5; school++) {
+        const cell = target.getRange(i + 2, COL.resistances + school + 1);
+        const value = cell.getValue();
+        if (typeof value === 'string' && /^~-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value)) {
+          const number = Number(value.slice(1));
+          if (Number.isFinite(number)) cell.setValue(number);
+        }
+      }
+      const onyxiaStatus = onyxiaStatuses.map(statuses => statuses[i] || '')
+        .find(status => /^(Stale|Error): /.test(status)) ||
+        onyxiaStatuses.map(statuses => statuses[i] || '').find(Boolean) || '';
+      const profileStatus = String(target.getRange(i + 2, COL.profileStatus + 1).getValue() || '');
+      if (onyxiaStatus && onyxiaStatus !== 'Fresh' && !/^(Stale|Error): /.test(profileStatus)) {
+        const status = /^(Stale|Error): /.test(onyxiaStatus)
+          ? onyxiaStatus.replace(/^(Stale|Error): /, '$1: Onyxia: ') : 'Pending: Onyxia';
+        target.getRange(i + 2, COL.profileStatus + 1).setValue(status);
+      }
+    }
+    target.getRange(1, 1, 1, ROSTER_HEADERS.length).setValues([ROSTER_HEADERS]);
     if (target.getMaxColumns() < ROSTER_HEADERS.length) {
       target.insertColumnsAfter(target.getMaxColumns(), ROSTER_HEADERS.length - target.getMaxColumns());
-    }
-    if (isLegacy) {
-      target.getRange(1, COL.attuned + 1).setValue('Onyxia attuned');
-      target.getRange(1, COL.attunementAt + 1).setValue('Onyxia updated');
     }
   }
 
@@ -145,7 +177,8 @@ namespace Store {
 
   function clearSection(target: GoogleAppsScript.Spreadsheet.Sheet, row: number, section: Refresh.Section, id: string): void {
     if (section === 'profile') {
-      write(target, row, COL.className, [Core.UNKNOWN, Core.UNKNOWN]);
+      write(target, row, COL.level, [Core.UNKNOWN]);
+      write(target, row, COL.className, [Core.UNKNOWN]);
       write(target, row, COL.characterId, ['']);
       write(target, row, COL.profileStatus, ['Unknown', '']);
     } else if (section === 'equipment') {
@@ -243,7 +276,8 @@ namespace Store {
           clearSection(roster, rowNumber, 'professions', ticket.rowId);
           clearSection(roster, rowNumber, 'attunement', ticket.rowId);
         }
-        write(roster, rowNumber, COL.className, [update.value.className, update.value.level]);
+        write(roster, rowNumber, COL.level, [update.value.level]);
+        write(roster, rowNumber, COL.className, [update.value.className]);
         write(roster, rowNumber, COL.characterId, [update.value.id]);
         write(roster, rowNumber, status, ['Pending: Onyxia', timestamp]);
       } else if (update.section === 'equipment') {
