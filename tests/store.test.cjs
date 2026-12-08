@@ -29,7 +29,7 @@ class Sheet {
   getRange(row, col, height = 1, width = 1) {
     const sheet = this;
     return {
-      col,
+      col, width,
       getValues() {
         return Array.from({length: height}, (_, y) =>
           Array.from({length: width}, (_, x) => sheet.rows[row + y - 1]?.[col + x - 1] ?? ''));
@@ -73,9 +73,28 @@ class Sheet {
   moveColumns(range, destination) {
     this.moveCount++;
     const source = range.col;
-    const values = this.rows.map(row => row.splice(source - 1, 1)[0] ?? '');
-    const index = destination - 1;
-    this.rows.forEach((row, i) => row.splice(index, 0, values[i]));
+    const width = range.width;
+    const index = destination > source ? destination - width - 1 : destination - 1;
+    this.rows.forEach(row => {
+      while (row.length < this.maxColumns) row.push('');
+      const values = row.splice(source - 1, width);
+      row.splice(index, 0, ...values);
+    });
+    const backgrounds = new Map();
+    for (const [key, color] of this.backgrounds) {
+      const [row, col] = key.split(':').map(Number);
+      const oldIndex = col - 1;
+      let newIndex = oldIndex;
+      if (oldIndex >= source - 1 && oldIndex < source - 1 + width) {
+        newIndex = index + oldIndex - (source - 1);
+      } else if (index < source - 1 && oldIndex >= index && oldIndex < source - 1) {
+        newIndex += width;
+      } else if (index > source - 1 && oldIndex >= source - 1 + width && oldIndex < index + width) {
+        newIndex -= width;
+      }
+      backgrounds.set(`${row}:${newIndex + 1}`, color);
+    }
+    this.backgrounds = backgrounds;
     if (this.failMoveAfter && this.moveCount === this.failMoveAfter) {
       this.failMoveAfter = 0;
       throw new Error('Simulated interrupted column move.');
@@ -187,11 +206,70 @@ test('gear cells show item rarity colors and clear colors when rarity is unknown
     rarities: {HEAD: 'LEGENDARY', CHEST: 'EPIC'}, resistances: [0, 0, 0, 0, 0],
   };
   h.store.commit(ticket, update, '2026-12-07T00:00:00Z');
-  assert.equal(h.gear.backgrounds.get('2:3'), '#FF8000');
-  assert.equal(h.gear.backgrounds.get('2:7'), '#A335EE');
+  assert.equal(h.gear.backgrounds.get(`2:${col(h.gear, 'HEAD')}`), '#FF8000');
+  assert.equal(h.gear.backgrounds.get(`2:${col(h.gear, 'CHEST')}`), '#A335EE');
   h.store.commit(ticket, {...update, rarities: {HEAD: null, CHEST: 'NOT_A_RARITY'}}, '2026-12-07T00:01:00Z');
-  assert.equal(h.gear.backgrounds.get('2:3'), null);
-  assert.equal(h.gear.backgrounds.get('2:7'), null);
+  assert.equal(h.gear.backgrounds.get(`2:${col(h.gear, 'HEAD')}`), null);
+  assert.equal(h.gear.backgrounds.get(`2:${col(h.gear, 'CHEST')}`), null);
+});
+
+test('new Gear rows put Row ID after Updated and remain linked through refresh and cleanup', () => {
+  const h = harness();
+  assert.equal(h.gear.rows[0][0], 'Character');
+  assert.deepEqual(h.gear.rows[0].slice(-2), ['Updated', 'Row ID']);
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  const update = {section: 'equipment', ok: true, value: {HEAD: 'Hat'}, rarities: {HEAD: 'EPIC'}, resistances: [0, 0, 0, 0, 0]};
+  h.store.commit(ticket, update, '2026-12-07T00:00:00Z');
+  h.store.cleanOrphanGear();
+  assert.equal(value(h.gear, 2, 'Row ID'), ticket.rowId);
+  assert.equal(value(h.gear, 2, 'Character'), ticket.name);
+  h.store.commit(ticket, {...update, value: {HEAD: 'New Hat'}}, '2026-12-07T00:01:00Z');
+  assert.equal(h.gear.getLastRow(), 2);
+  assert.equal(value(h.gear, 2, 'HEAD'), 'New Hat');
+  h.roster.deleteRow(2);
+  h.store.cleanOrphanGear();
+  assert.equal(h.gear.getLastRow(), 1);
+});
+
+test('legacy Gear layout migrates during cleanup, preserving data, color, and trailing columns', () => {
+  const h = harness();
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  h.store.commit(ticket, {section: 'equipment', ok: true, value: {HEAD: 'Hat'}, rarities: {HEAD: 'EPIC'}, resistances: [0, 0, 0, 0, 0]}, '2026-12-07T00:00:00Z');
+  const last = col(h.gear, 'Row ID');
+  h.gear.getRange(1, last + 1).setValue('Custom');
+  h.gear.getRange(2, last + 1).setValue('keep');
+  h.gear.moveColumns(h.gear.getRange(1, last, h.gear.getMaxRows(), 1), 1);
+  h.store.cleanOrphanGear();
+  assert.equal(value(h.gear, 2, 'Row ID'), ticket.rowId);
+  assert.equal(value(h.gear, 2, 'HEAD'), 'Hat');
+  assert.equal(h.gear.backgrounds.get(`2:${col(h.gear, 'HEAD')}`), '#A335EE');
+  assert.equal(value(h.gear, 2, 'Custom'), 'keep');
+  assert.deepEqual(h.gear.rows[0].slice(last - 2, last), ['Updated', 'Row ID']);
+  h.store.setup();
+  assert.equal(h.gear.getLastRow(), 2);
+});
+
+test('queued equipment updates migrate legacy Gear and update the existing row', () => {
+  const h = harness();
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  const update = {section: 'equipment', ok: true, value: {HEAD: 'Hat'}, rarities: {HEAD: 'RARE'}, resistances: [0, 0, 0, 0, 0]};
+  h.store.commit(ticket, update, '2026-12-07T00:00:00Z');
+  h.gear.moveColumns(h.gear.getRange(1, col(h.gear, 'Row ID'), h.gear.getMaxRows(), 1), 1);
+  h.store.commit(ticket, {...update, value: {HEAD: 'New Hat'}}, '2026-12-07T00:01:00Z');
+  assert.equal(h.gear.getLastRow(), 2);
+  assert.equal(value(h.gear, 2, 'Row ID'), ticket.rowId);
+  assert.equal(value(h.gear, 2, 'HEAD'), 'New Hat');
+});
+
+test('unrecognized Gear headers stop cleanup before any gear data is deleted', () => {
+  const h = harness();
+  h.gear.getRange(1, 1).setValue('Unexpected');
+  h.gear.getRange(2, 1).setValue('keep');
+  assert.throws(() => h.store.cleanOrphanGear(), /Gear.*different headers/);
+  assert.equal(h.gear.getRange(2, 1).getValue(), 'keep');
 });
 
 test('rename clears imported data and stale writes cannot attach to the new name', () => {

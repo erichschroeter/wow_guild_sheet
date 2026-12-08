@@ -60,8 +60,9 @@ namespace Store {
     professions: {status: 'professionsStatus', updatedAt: 'professionsAt'},
     attunement: {status: 'profileStatus', updatedAt: 'attunementAt'},
   } as const satisfies Record<Refresh.Section, {status: RosterField; updatedAt: RosterField}>;
-  const GEAR_HEADERS = ['Row ID', 'Character', ...Core.SLOTS, 'Updated'];
-  const GEAR_ITEM_START_COLUMN = 3;
+  const GEAR_HEADERS = ['Character', ...Core.SLOTS, 'Updated', 'Row ID'];
+  const GEAR_ROW_ID = GEAR_HEADERS.indexOf('Row ID');
+  const GEAR_ITEM_START_COLUMN = GEAR_HEADERS.indexOf(Core.SLOTS[0]) + 1;
   const RARITY_COLORS: Record<string, string> = {
     POOR: '#9D9D9D',
     COMMON: '#FFFFFF',
@@ -171,6 +172,16 @@ namespace Store {
     if (migration) migrateRosterSchema(target, migration);
   }
 
+  function ensureGearSchema(target: GoogleAppsScript.Spreadsheet.Sheet): void {
+    const headers = target.getRange(1, 1, 1, GEAR_HEADERS.length).getValues()[0];
+    if (GEAR_HEADERS.every((header, i) => headers[i] === header)) return;
+    const legacy = ['Row ID', ...GEAR_HEADERS.slice(0, -1)];
+    if (!legacy.every((header, i) => headers[i] === header)) {
+      throw new Error('Gear already exists with different headers; no changes made.');
+    }
+    target.moveColumns(target.getRange(1, 2, target.getMaxRows(), GEAR_HEADERS.length - 1), 1);
+  }
+
   export function locked<T>(work: () => T): T {
     const lock = LockService.getScriptLock();
     lock.waitLock(10000);
@@ -192,6 +203,7 @@ namespace Store {
   function sheet(name: string): GoogleAppsScript.Spreadsheet.Sheet {
     const result = spreadsheet().getSheetByName(name);
     if (!result) throw new Error(`Missing ${name} sheet; run setup first.`);
+    if (name === 'Gear') ensureGearSchema(result);
     return result;
   }
 
@@ -204,6 +216,8 @@ namespace Store {
       result.setFrozenRows(1);
     } else if (name === 'Roster') {
       ensureRosterSchema(result);
+    } else if (name === 'Gear') {
+      ensureGearSchema(result);
     } else {
       const existing = result.getRange(1, 1, 1, headers.length).getValues()[0];
       if (headers.some((header, i) => existing[i] !== header)) {
@@ -279,7 +293,7 @@ namespace Store {
     const gear = sheet('Gear');
     const entries = rows(gear, GEAR_HEADERS.length);
     for (let i = entries.length - 1; i >= 0; i--) {
-      if (entries[i][0] === id) gear.deleteRow(i + 2);
+      if (entries[i][GEAR_ROW_ID] === id) gear.deleteRow(i + 2);
     }
   }
 
@@ -362,10 +376,10 @@ namespace Store {
   ): void {
     const gear = sheet('Gear');
     const entries = rows(gear, GEAR_HEADERS.length);
-    const matches = entries.map((entry, i) => entry[0] === ticket.rowId ? i + 2 : 0).filter(Boolean);
+    const matches = entries.map((entry, i) => entry[GEAR_ROW_ID] === ticket.rowId ? i + 2 : 0).filter(Boolean);
     if (matches.length > 1) throw new Error('Duplicate gear row IDs detected.');
     const row = matches[0] || gear.getLastRow() + 1;
-    write(gear, row, 0, [ticket.rowId, ticket.name, ...Core.SLOTS.map(slot => values[slot] || Core.UNKNOWN), timestamp]);
+    write(gear, row, 0, [ticket.name, ...Core.SLOTS.map(slot => values[slot] || Core.UNKNOWN), timestamp, ticket.rowId]);
     gear.getRange(row, GEAR_ITEM_START_COLUMN, 1, Core.SLOTS.length)
       .setBackgrounds([Core.SLOTS.map(slot => rarityColor(rarities[slot]))]);
   }
@@ -430,7 +444,8 @@ namespace Store {
       const gear = sheet('Gear');
       const entries = rows(gear, GEAR_HEADERS.length);
       for (let i = entries.length - 1; i >= 0; i--) {
-        if (entries[i][0] && !rosterIds.has(String(entries[i][0]))) gear.deleteRow(i + 2);
+        const id = entries[i][GEAR_ROW_ID];
+        if (id && !rosterIds.has(String(id))) gear.deleteRow(i + 2);
       }
     });
   }
