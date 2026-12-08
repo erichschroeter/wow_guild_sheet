@@ -11,7 +11,7 @@ An implementation-ready handoff for a GitHub-hosted project that maintains a Goo
 
 - Official Blizzard WoW Forever, Normal ruleset, North America. Blizzard describes rulesets rather than traditional realms; API behavior still needs verification.
 - Public GitHub repository; sheet viewable by anyone with the link, with editing restricted to invited people.
-- Desired fields: name, class, specialization, level, gear, professions, raid availability, and attunements. Keep teammate-entered information separate from imported data.
+- Desired fields: name, class, role, specialization, level, gear, primary professions, gear-only resistances, and Onyxia progress. Keep teammate-entered information separate from imported data.
 - Target daily automatic refresh and a manual trigger, plus immediate character lookups when an editor adds a guildmate. Compare automatic code deployment and manual copy/paste rather than assuming either is necessary.
 - Consult the grilling and domain-modeling skills for decision tickets.
 - Local Markdown is the fallback tracker: each linked file is an issue; its status, assignee, labels, and blockers are in its header. Open, unassigned issues whose blockers are closed form the frontier. Record resolutions in the issue, then close it and add a linked gist below.
@@ -29,6 +29,9 @@ An implementation-ready handoff for a GitHub-hosted project that maintains a Goo
 - [Refresh behavior and failure handling](refresh-operations.md): Use visible per-section freshness and bounded retries, preserve eligible stale/manual data, and apply best-effort safeguards against outdated writes.
 - [Concurrent Sheet update safeguards](sheet-concurrency-research.md): Sheets batches and Apps Script locks cannot by themselves prevent races with unrestricted human edits; the workflow and guarantees need a decision.
 - [Concurrent Sheet update design](sheet-concurrency-decision.md): Keep direct Sheet editing and simple direct writers, accepting residual races despite identity checks and narrow writes.
+- [Worksheet data and manual inputs](worksheet-data.md): Define roster and gear fields, manual role/spec/notes, gear-only resistances, and evidence-based Onyxia quest progress.
+- [Equipped gear resistance mapping](gear-resistance-mapping.md): Public references do not establish complete Forever resistance or enchantment semantics; unverified totals remain Unknown.
+- [Onyxia quest progress mapping](onyxia-quest-mapping.md): Blizzard describes faction questlines and the amulet requirement, but Forever quest IDs and completed-quest completeness remain unverified.
 
 ## Not yet specified
 
@@ -38,3 +41,4 @@ An implementation-ready handoff for a GitHub-hosted project that maintains a Goo
 ## Out of scope
 
 - Building or deploying the working solution; this map ends with an implementation-ready handoff.
+- Raid availability and best-in-slot checking; deferred beyond this effort.

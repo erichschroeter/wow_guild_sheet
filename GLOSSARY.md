@@ -13,3 +13,6 @@ A teammate's designated primary character in the tracked roster.
 
 **Alt character**:
 Another tracked character associated with a teammate's main character.
+
+**Gear resistance**:
+A character's resistance contributed by currently equipped items, excluding buffs and non-gear effects.

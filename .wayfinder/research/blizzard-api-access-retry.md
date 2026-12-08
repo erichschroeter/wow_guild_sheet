@@ -37,6 +37,8 @@ The status response contained `id` and `is_valid`; `is_valid` was true, and its 
 
 On a follow-up sample, exactly one specialization group had `is_active: true`, and its nonempty `specializations` entries exposed `specialization_name`, `spent_points`, and `talents`. Whether these fields identify the user's intended specialization accurately was not compared with the game. Equipment entries included item, name, slot, quality, and stats fields. Profession tier entries included `skill_points` and `max_skill_points`; completed-quest entries included ID and name. These field-presence observations do not establish completeness or ongoing support.
 
+A further equipment sample included a `SHADOW_RESISTANCE` stat type as well as separate damage-bonus types. Some equipped items had no `stats` field; this observation does not establish whether an absent field means zero or missing data, nor whether enchantment effects and all resistance types are complete.
+
 In one reversible test, the user changed one equipped item and logged out. The equipment fingerprint changed on the first subsequent API check; the user estimated that check occurred less than one minute after logout. The exact logout-to-check interval was not measured, and one result is not a refresh-time guarantee.
 
 ## Safe local next steps
