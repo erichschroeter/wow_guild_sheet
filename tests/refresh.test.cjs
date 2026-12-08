@@ -45,6 +45,11 @@ test('profile failure does not attach other sections to an unverified character'
   ]);
 });
 
+test('mapping errors report the specific safe reason to the sheet', () => {
+  const result = run({'': {id: 42, ruleset: {name: 'PvP'}}});
+  assert.match(result.updates[0].message, /ruleset/i);
+});
+
 test('credentials errors stop the affected run', () => {
   const result = run({
     '': profile,

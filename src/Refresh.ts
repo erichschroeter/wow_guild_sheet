@@ -7,7 +7,8 @@ namespace Refresh {
     | {section: Section; ok: false; message: string};
 
   function failure(section: Section, error: unknown, emit: (update: Update) => void): void {
-    const message = error instanceof Blizzard.RequestError ? error.message : 'Response could not be interpreted.';
+    const message = error instanceof Blizzard.RequestError || error instanceof Core.MappingError
+      ? error.message : 'Response could not be interpreted.';
     emit({section, ok: false, message});
     if (error instanceof Blizzard.RequestError && error.category === 'credentials') throw error;
   }

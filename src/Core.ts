@@ -9,13 +9,16 @@ namespace Core {
 
   type ObjectValue = Record<string, unknown>;
 
+  export class MappingError extends Error {}
+
   function object(value: unknown): ObjectValue | undefined {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
       ? value as ObjectValue : undefined;
   }
 
   function label(value: unknown): string {
-    return typeof value === 'string' && value.trim() ? value.trim() : UNKNOWN;
+    const text = typeof value === 'string' ? value : object(value)?.en_US;
+    return typeof text === 'string' && text.trim() ? text.trim() : UNKNOWN;
   }
 
   export function sheetText(value: string): string {
@@ -25,7 +28,7 @@ namespace Core {
   export function slug(name: string): string {
     const parts = name.trim().split(/\s+/);
     if (parts.length !== 2 || parts.some(part => !part || part.includes('-'))) {
-      throw new Error('Enter a full character name with two parts.');
+      throw new MappingError('Enter a full character name with two parts.');
     }
     return parts.map(part => encodeURIComponent(part.toLocaleLowerCase('en-US'))).join('-');
   }
@@ -34,10 +37,10 @@ namespace Core {
     const source = object(data);
     const id = source?.id;
     if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) {
-      throw new Error('Profile has no valid character identity.');
+      throw new MappingError('Profile has no valid character identity.');
     }
     if (label(object(source?.ruleset)?.name).toLowerCase() !== 'normal') {
-      throw new Error('Profile ruleset is not verified as Normal.');
+      throw new MappingError('Profile ruleset is not verified as Normal.');
     }
     const level = source?.level;
     return {
@@ -62,7 +65,7 @@ namespace Core {
 
   export function equipment(data: unknown): Record<string, string> {
     const items = object(data)?.equipped_items;
-    if (!Array.isArray(items)) throw new Error('Equipment response is incomplete.');
+    if (!Array.isArray(items)) throw new MappingError('Equipment response is incomplete.');
     const result: Record<string, string> = {};
     for (const slot of SLOTS) result[slot] = UNKNOWN;
     for (const value of items) {

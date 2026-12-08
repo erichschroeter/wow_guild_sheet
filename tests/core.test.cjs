@@ -21,6 +21,17 @@ test('profile mapping requires a Normal ruleset and does not invent missing fiel
   assert.throws(() => core.profile({ruleset: {name: 'Normal'}}), /identity/);
 });
 
+test('maps US-English localized names returned by Forever', () => {
+  assert.deepEqual(plain(core.profile({
+    id: 42, ruleset: {name: {en_US: 'Normal'}},
+    character_class: {name: {en_US: 'Mage'}}, level: 60,
+  })), {id: 42, className: 'Mage', level: 60});
+  assert.equal(core.equipment({equipped_items: [{slot: {type: 'HEAD'}, name: {en_US: 'Example Hat'}}]}).HEAD, 'Example Hat');
+  assert.equal(core.professions({primaries: [{profession: {name: {en_US: 'Alchemy'}}, tiers: [{skill_points: 150}]}]}), 'Alchemy 150');
+  assert.throws(() => core.profile({id: 42, ruleset: {name: {fr_FR: 'Normal'}}}), /ruleset/);
+  assert.equal(core.equipment({equipped_items: [{slot: {type: 'HEAD'}, name: {fr_FR: 'Example'}}]}).HEAD, 'Unknown');
+});
+
 test('profession and equipment mappings do not treat absent data as zero', () => {
   assert.equal(core.professions({primaries: [{profession: {name: 'Alchemy'}, tiers: [{skill_points: 150}]}]}), 'Alchemy 150');
   assert.equal(core.professions({}), 'Unknown');
