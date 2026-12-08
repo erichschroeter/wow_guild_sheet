@@ -12,6 +12,7 @@ class Sheet {
     this.moveCount = 0;
     this.columnWidths = new Map();
     this.wrappedColumns = new Set();
+    this.backgrounds = new Map();
   }
   getName() { return this.name; }
   getLastRow() {
@@ -43,6 +44,16 @@ class Sheet {
         return this;
       },
       setValue(value) { return this.setValues([[value]]); },
+      setBackground(color) {
+        sheet.backgrounds.set(`${row}:${col}`, color);
+        return this;
+      },
+      setBackgrounds(colors) {
+        colors.forEach((colorsRow, y) => colorsRow.forEach((color, x) => {
+          sheet.backgrounds.set(`${row + y}:${col + x}`, color);
+        }));
+        return this;
+      },
       setWrap(wrap) {
         if (row === 1 && height === 1 && width === 1 && wrap) sheet.wrappedColumns.add(col);
         return this;
@@ -128,6 +139,7 @@ test('new names preserve manual cells and writes only the intended imported fiel
   h.roster.getRange(2, 1, 1, 8).setValues([['Example Name', '', '', '', 'Tank', 'Build', 'Notes', 'Main Name']]);
   const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
   h.store.commit(ticket, {section: 'profile', ok: true, value: {id: 42, className: 'Mage', level: 60}}, '2026-12-07T00:00:00Z');
+  assert.equal(h.roster.backgrounds.get(`${2}:${col(h.roster, 'Class')}`), '#69CCF0');
   assert.deepEqual(h.roster.getRange(2, 1, 1, 8).getValues()[0],
     ['Example Name', 60, 'Mage', 'Unknown', 'Tank', 'Build', 'Notes', 'Main Name']);
   assert.deepEqual(h.roster.rows[0], [
@@ -152,6 +164,20 @@ test('setup keeps level and resistance columns compact and wraps resistance head
   }
 });
 
+test('setup colors existing class cells with the in-game class colors', () => {
+  const h = harness();
+  const classColumn = col(h.roster, 'Class');
+  h.roster.getRange(2, classColumn).setValue('Warlock');
+  h.roster.getRange(3, classColumn).setValue('Warrior');
+  h.roster.getRange(4, classColumn).setValue('Unknown');
+  h.roster.getRange(5, classColumn).setValue('toString');
+  h.store.setup();
+  assert.equal(h.roster.backgrounds.get(`2:${classColumn}`), '#9482C9');
+  assert.equal(h.roster.backgrounds.get(`3:${classColumn}`), '#C79C6E');
+  assert.equal(h.roster.backgrounds.get(`4:${classColumn}`), null);
+  assert.equal(h.roster.backgrounds.get(`5:${classColumn}`), null);
+});
+
 test('rename clears imported data and stale writes cannot attach to the new name', () => {
   const h = harness();
   h.roster.getRange(2, 1, 1, 8).setValues([['Old Name', '', '', '', 'Tank', '', 'keep', '']]);
@@ -162,6 +188,7 @@ test('rename clears imported data and stale writes cannot attach to the new name
   h.roster.getRange(2, 1).setValue('New Name');
   const current = h.store.prepare(2, Date.parse('2026-12-07T00:01:00Z'));
   assert.equal(value(h.roster, 2, 'Class'), 'Unknown');
+  assert.equal(h.roster.backgrounds.get(`${2}:${col(h.roster, 'Class')}`), null);
   assert.equal(h.store.commit(old, {section: 'profile', ok: true, value: {id: 42, className: 'Mage', level: 60}}, '2026-12-07T00:02:00Z'), false);
   assert.equal(h.store.commit(old, equipment, '2026-12-07T00:02:00Z'), false);
   assert.deepEqual(h.roster.getRange(2, 10, 1, 5).getValues()[0], Array(5).fill('Unknown'));

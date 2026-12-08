@@ -38,6 +38,21 @@ namespace Store {
     'fireResistance', 'frostResistance', 'natureResistance', 'shadowResistance', 'arcaneResistance',
   ] as const;
   const COMPACT_COLUMN_WIDTHS = {level: 40, resistance: 64};
+  const CLASS_COLORS: Record<string, string> = {
+    Warrior: '#C79C6E',
+    Paladin: '#F58CBA',
+    Hunter: '#ABD473',
+    Rogue: '#FFF569',
+    Priest: '#FFFFFF',
+    Shaman: '#0070DE',
+    Mage: '#69CCF0',
+    Warlock: '#9482C9',
+    Druid: '#FF7D0A',
+  };
+  function classColor(className: unknown): string | null {
+    const name = String(className);
+    return Object.prototype.hasOwnProperty.call(CLASS_COLORS, name) ? CLASS_COLORS[name] : null;
+  }
   const INTERNAL_FIELDS = ['rowId', 'requestId', 'importedName', 'characterId'] as const;
   const SECTION_COLUMNS = {
     profile: {status: 'profileStatus', updatedAt: 'profileAt'},
@@ -198,6 +213,11 @@ namespace Store {
         roster.setColumnWidth(column, COMPACT_COLUMN_WIDTHS.resistance);
         roster.getRange(1, column).setWrap(true);
       });
+      const classRowCount = roster.getLastRow() - 1;
+      if (classRowCount > 0) {
+        const classCells = roster.getRange(2, COL.className + 1, classRowCount, 1);
+        classCells.setBackgrounds(classCells.getValues().map(([name]) => [classColor(name)]));
+      }
       roster.hideColumns(COL[INTERNAL_FIELDS[0]] + 1, INTERNAL_FIELDS.length);
     });
   }
@@ -233,6 +253,10 @@ namespace Store {
     if (timestamp !== undefined) write(target, row, COL[columns.updatedAt], [timestamp]);
   }
 
+  function colorClassCell(target: GoogleAppsScript.Spreadsheet.Sheet, row: number, className: string): void {
+    target.getRange(row, COL.className + 1).setBackground(classColor(className));
+  }
+
   function locate(target: GoogleAppsScript.Spreadsheet.Sheet, id: string): number | undefined {
     const matches = rows(target, ROSTER_HEADERS.length)
       .map((row, i) => row[COL.rowId] === id ? i + 2 : 0).filter(Boolean);
@@ -252,6 +276,7 @@ namespace Store {
     if (section === 'profile') {
       write(target, row, COL.level, [Core.UNKNOWN]);
       write(target, row, COL.className, [Core.UNKNOWN]);
+      colorClassCell(target, row, Core.UNKNOWN);
       write(target, row, COL.characterId, ['']);
       writeSectionStatus(target, row, section, 'Unknown');
       write(target, row, COL.profileAt, ['']);
@@ -351,6 +376,7 @@ namespace Store {
         }
         write(roster, rowNumber, COL.level, [update.value.level]);
         write(roster, rowNumber, COL.className, [update.value.className]);
+        colorClassCell(roster, rowNumber, update.value.className);
         write(roster, rowNumber, COL.characterId, [update.value.id]);
         writeSectionStatus(roster, rowNumber, update.section, 'Pending: Onyxia', timestamp);
       } else if (update.section === 'equipment') {
