@@ -32,6 +32,7 @@ An implementation-ready handoff for a GitHub-hosted project that maintains a Goo
 - [Worksheet data and manual inputs](worksheet-data.md): Define roster and gear fields, manual role/spec/notes, gear-only resistances, and evidence-based Onyxia quest progress.
 - [Equipped gear resistance mapping](gear-resistance-mapping.md): Public references do not establish complete Forever resistance or enchantment semantics; unverified totals remain Unknown.
 - [Onyxia quest progress mapping](onyxia-quest-mapping.md): Blizzard describes faction questlines and the amulet requirement, but Forever quest IDs and completed-quest completeness remain unverified.
+- [Regression and acceptance criteria](test-acceptance.md): Require isolated Python and Apps Script checks before merge and separate owner-controlled live checks before use and after relevant integration changes.
 
 ## Not yet specified
 
