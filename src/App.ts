@@ -152,7 +152,7 @@ namespace Automation {
           continue;
         }
         if (error instanceof Blizzard.RequestError && error.category === 'credentials') {
-          for (const section of ['profile', 'equipment', 'professions'] as const) {
+          for (const section of ['profile', 'equipment', 'professions', 'attunement'] as const) {
             Store.commit(claim.ticket, {section, ok: false, message: 'Credentials unavailable.'}, new Date().toISOString());
           }
           fail('Blizzard credentials are invalid or unavailable; fix them and run resumeRefresh.');

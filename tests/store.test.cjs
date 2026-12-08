@@ -30,6 +30,7 @@ class Sheet {
   }
   setFrozenRows() {}
   hideColumns() {}
+  getMaxColumns() { return 26; }
   deleteRow(row) { this.rows.splice(row - 1, 1); }
 }
 
@@ -86,9 +87,64 @@ test('a changed character ID clears previously imported resistance subtotals', (
   const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
   h.store.commit(ticket, {section: 'profile', ok: true, value: {id: 42, className: 'Mage', level: 60}}, '2026-12-07T00:00:00Z');
   h.store.commit(ticket, {section: 'equipment', ok: true, value: {HEAD: 'Hat'}, resistances: [0, 0, 0, 10, 0]}, '2026-12-07T00:00:00Z');
+  h.store.commit(ticket, {section: 'attunement', ok: true, value: true}, '2026-12-07T00:00:00Z');
   h.store.commit(ticket, {section: 'profile', ok: true, value: {id: 43, className: 'Mage', level: 60}}, '2026-12-07T00:01:00Z');
   assert.deepEqual(h.roster.getRange(2, 9, 1, 5).getValues()[0], Array(5).fill('Unknown'));
+  assert.equal(h.roster.getRange(2, 14).getValues()[0][0], 'Unknown');
   assert.equal(h.gear.getLastRow(), 1);
+});
+
+test('legacy roster is migrated without overwriting existing columns', () => {
+  const h = harness();
+  h.roster.getRange(1, 14, 1, 2).setValues([['Onyxia progress', 'Onyxia readiness']]);
+  h.roster.getRange(1, 26).setValue('');
+  h.roster.getRange(2, 1, 1, 5).setValues([['Example Name', '', 'Tank', '', 'keep']]);
+  h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  assert.deepEqual(h.roster.getRange(1, 14, 1, 2).getValues()[0], ['Onyxia attuned', 'Onyxia status']);
+  assert.equal(h.roster.getRange(1, 26).getValues()[0][0], 'Onyxia updated');
+  assert.equal(h.roster.getRange(2, 5).getValues()[0][0], 'keep');
+});
+
+test('legacy roster migration refuses to overwrite an occupied timestamp column', () => {
+  const h = harness();
+  h.roster.getRange(1, 14, 1, 2).setValues([['Onyxia progress', 'Onyxia readiness']]);
+  h.roster.getRange(1, 26).setValue('');
+  h.roster.getRange(2, 1).setValue('Example Name');
+  h.roster.getRange(2, 26).setValue('keep');
+  assert.throws(() => h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z')), /occupied migration column/);
+  assert.deepEqual(h.roster.getRange(1, 14, 1, 2).getValues()[0], ['Onyxia progress', 'Onyxia readiness']);
+  assert.equal(h.roster.getRange(2, 26).getValues()[0][0], 'keep');
+});
+
+test('a queued legacy request migrates the roster before writing its result', () => {
+  const h = harness();
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  h.roster.getRange(1, 14, 1, 2).setValues([['Onyxia progress', 'Onyxia readiness']]);
+  h.roster.getRange(1, 26).setValue('');
+  h.store.commit(ticket, {section: 'attunement', ok: true, value: true}, '2026-12-07T00:00:00Z');
+  assert.equal(h.roster.getRange(1, 14).getValues()[0][0], 'Onyxia attuned');
+  assert.equal(h.roster.getRange(2, 14).getValues()[0][0], true);
+});
+
+test('attunement uses boolean cells, retains stale results, and clears on expiry or rename', () => {
+  const h = harness();
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-11-01T00:00:00Z'));
+  h.store.commit(ticket, {section: 'attunement', ok: true, value: true}, '2026-11-01T00:00:00Z');
+  assert.equal(h.roster.getRange(2, 14).getValues()[0][0], true);
+  h.store.commit(ticket, {section: 'attunement', ok: false, message: 'Temporary failure'}, '2026-11-02T00:00:00Z');
+  assert.equal(h.roster.getRange(2, 14).getValues()[0][0], true);
+  assert.match(h.roster.getRange(2, 15).getValues()[0][0], /^Stale:/);
+  h.store.commit(ticket, {section: 'attunement', ok: false, message: 'Temporary failure'}, '2026-12-07T00:00:00Z');
+  assert.equal(h.roster.getRange(2, 14).getValues()[0][0], 'Unknown');
+  const current = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  h.store.commit(current, {section: 'attunement', ok: true, value: false}, '2026-12-07T00:00:00Z');
+  assert.equal(h.roster.getRange(2, 14).getValues()[0][0], false);
+  h.roster.getRange(2, 1).setValue('New Name');
+  h.store.prepare(2, Date.parse('2026-12-07T00:01:00Z'));
+  assert.equal(h.roster.getRange(2, 14).getValues()[0][0], 'Unknown');
+  assert.equal(h.store.commit(current, {section: 'attunement', ok: true, value: true}, '2026-12-07T00:02:00Z'), false);
 });
 
 test('deleted rows are not recreated and expired values are cleared', () => {

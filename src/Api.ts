@@ -54,7 +54,7 @@ namespace Blizzard {
     }
     return {
       get(name: string, path: string): unknown {
-        if (!['', '/equipment', '/professions'].includes(path)) {
+        if (!['', '/equipment', '/professions', '/quests/completed'].includes(path)) {
           throw new RequestError('error', 'Unsupported Blizzard endpoint.');
         }
         const url = 'https://us.api.blizzard.com/profile/wow/character/' +

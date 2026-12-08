@@ -1,9 +1,10 @@
 namespace Refresh {
-  export type Section = 'profile' | 'equipment' | 'professions';
+  export type Section = 'profile' | 'equipment' | 'professions' | 'attunement';
   export type Update =
     | {section: 'profile'; ok: true; value: {id: number; className: string; level: number | string}}
     | {section: 'equipment'; ok: true; value: Record<string, string>; resistances: Core.Resistances}
     | {section: 'professions'; ok: true; value: string}
+    | {section: 'attunement'; ok: true; value: boolean}
     | {section: Section; ok: false; message: string};
 
   function failure(section: Section, error: unknown, emit: (update: Update) => void): void {
@@ -35,6 +36,7 @@ namespace Refresh {
       failure('profile', error, emit);
       emit({section: 'equipment', ok: false, message: 'Profile unavailable.'});
       emit({section: 'professions', ok: false, message: 'Profile unavailable.'});
+      emit({section: 'attunement', ok: false, message: 'Profile unavailable.'});
       return;
     }
     emit({section: 'profile', ok: true, value: profile});
@@ -60,5 +62,15 @@ namespace Refresh {
       failure('professions', error, emit);
     }
     if (professions !== undefined) emit({section: 'professions', ok: true, value: professions});
+
+    let attuned: boolean | undefined;
+    try {
+      const data = client.get(name, '/quests/completed');
+      verifyIdentity(data, profile.id);
+      attuned = Core.onyxiaAttuned(data);
+    } catch (error) {
+      failure('attunement', error, emit);
+    }
+    if (attuned !== undefined) emit({section: 'attunement', ok: true, value: attuned});
   }
 }

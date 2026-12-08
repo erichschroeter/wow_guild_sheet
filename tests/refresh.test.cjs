@@ -11,6 +11,7 @@ const {Refresh, Blizzard} = context;
 const profile = {id: 42, ruleset: {name: 'Normal'}, character_class: {name: 'Mage'}, level: 60};
 
 function run(responses) {
+  responses = {'/quests/completed': {quests: []}, ...responses};
   const updates = [];
   const client = {get(_name, path) {
     const response = responses[path];
@@ -33,7 +34,7 @@ test('successful sections are independent and uncertain data stays Unknown', () 
     '/professions': {primaries: [{profession: {name: 'Alchemy'}, tiers: [{skill_points: 150}]}]}
   });
   assert.deepEqual(result.updates.map(x => [x.section, x.ok]), [
-    ['profile', true], ['equipment', false], ['professions', true]
+    ['profile', true], ['equipment', false], ['professions', true], ['attunement', true]
   ]);
   assert.equal(result.updates[2].value, 'Alchemy 150');
 });
@@ -53,8 +54,20 @@ test('equipment refresh emits gear and reported resistance subtotals together', 
 test('profile failure does not attach other sections to an unverified character', () => {
   const result = run({'': new Blizzard.RequestError('missing', 'not found')});
   assert.deepEqual(result.updates.map(x => [x.section, x.ok]), [
-    ['profile', false], ['equipment', false], ['professions', false]
+    ['profile', false], ['equipment', false], ['professions', false], ['attunement', false]
   ]);
+});
+
+test('quest completion updates attunement independently and rejects conflicting identity', () => {
+  const responses = {
+    '': profile, '/equipment': {equipped_items: []}, '/professions': {primaries: []},
+    '/quests/completed': {character: {id: 42}, quests: [{id: 6602}]},
+  };
+  assert.equal(run(responses).updates[3].value, true);
+  responses['/quests/completed'].character.id = 99;
+  const update = run(responses).updates[3];
+  assert.equal(update.ok, false);
+  assert.match(update.message, /identity/i);
 });
 
 test('mapping errors report the specific safe reason to the sheet', () => {

@@ -46,6 +46,15 @@ test('retries transient errors with a bound and does not retry missing data', ()
   assert.deepEqual(h.sleeps, [1000, 2000]);
 });
 
+test('fetches completed quests through the Forever profile endpoint', () => {
+  const h = harness([
+    {status: 200, body: {access_token: 'test-token'}},
+    {status: 200, body: {quests: [{id: 6502}]}},
+  ]);
+  assert.equal(h.api.client('id', 'secret').get('Example Name', '/quests/completed').quests[0].id, 6502);
+  assert.match(h.calls[1].url, /example-name\/quests\/completed\?namespace=profile-forever-us/);
+});
+
 test('invalid credentials are classified without exposing response bodies', () => {
   const h = harness([{status: 401, body: {message: 'secret-leak'}}]);
   assert.throws(() => h.api.client('id', 'secret'),

@@ -110,6 +110,18 @@ namespace Core {
     return hasStats ? totals : [null, null, null, null, null];
   }
 
+  export function onyxiaAttuned(data: unknown): boolean {
+    const quests = object(data)?.quests;
+    if (!Array.isArray(quests) || quests.some(quest => {
+      const id = object(quest)?.id;
+      return typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0;
+    })) throw new MappingError('Completed quests response is incomplete.');
+    return quests.some(quest => {
+      const id = object(quest)?.id;
+      return id === 6502 || id === 6602;
+    });
+  }
+
   export function httpCategory(status: number): 'credentials' | 'transient' | 'missing' | 'error' {
     if (status === 401 || status === 403) return 'credentials';
     if (status === 429 || status >= 500) return 'transient';

@@ -67,6 +67,15 @@ test('distinguishes missing and malformed resistance data from a reported zero',
   assert.throws(() => core.gearResistances({}), /equipment/i);
 });
 
+test('attunement reflects reported completion of either final quest', () => {
+  assert.equal(core.onyxiaAttuned({quests: [{id: 6502}]}), true);
+  assert.equal(core.onyxiaAttuned({quests: [{id: 6602}]}), true);
+  assert.equal(core.onyxiaAttuned({quests: [{id: 6501}]}), false);
+  assert.equal(core.onyxiaAttuned({quests: []}), false);
+  assert.throws(() => core.onyxiaAttuned({}), /quests/i);
+  assert.throws(() => core.onyxiaAttuned({quests: [{name: 'Missing ID'}]}), /quests/i);
+});
+
 test('retry classification distinguishes credentials and transient failures', () => {
   assert.equal(core.httpCategory(401), 'credentials');
   assert.equal(core.httpCategory(403), 'credentials');
