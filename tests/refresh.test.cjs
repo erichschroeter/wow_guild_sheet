@@ -42,13 +42,14 @@ test('successful sections are independent and uncertain data stays Unknown', () 
 test('equipment refresh emits gear and reported resistance subtotals together', () => {
   const result = run({
     '': profile,
-    '/equipment': {equipped_items: [{slot: {type: 'HEAD'}, name: 'Hat', stats: [
+    '/equipment': {equipped_items: [{slot: {type: 'HEAD'}, name: 'Hat', quality: {type: 'EPIC'}, stats: [
       {type: {type: 'SHADOW_RESISTANCE'}, value: 10},
     ]}]},
     '/professions': {primaries: []},
   });
   assert.deepEqual(result.updates[1].resistances, [0, 0, 0, 10, 0]);
   assert.equal(result.updates[1].value.HEAD, 'Hat');
+  assert.equal(result.updates[1].rarities.HEAD, 'EPIC');
 });
 
 test('profile failure does not attach other sections to an unverified character', () => {

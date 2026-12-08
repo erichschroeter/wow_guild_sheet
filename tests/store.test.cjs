@@ -178,6 +178,22 @@ test('setup colors existing class cells with the in-game class colors', () => {
   assert.equal(h.roster.backgrounds.get(`5:${classColumn}`), null);
 });
 
+test('gear cells show item rarity colors and clear colors when rarity is unknown', () => {
+  const h = harness();
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  const update = {
+    section: 'equipment', ok: true, value: {HEAD: 'Legendary Helm', CHEST: 'Epic Robe'},
+    rarities: {HEAD: 'LEGENDARY', CHEST: 'EPIC'}, resistances: [0, 0, 0, 0, 0],
+  };
+  h.store.commit(ticket, update, '2026-12-07T00:00:00Z');
+  assert.equal(h.gear.backgrounds.get('2:3'), '#FF8000');
+  assert.equal(h.gear.backgrounds.get('2:7'), '#A335EE');
+  h.store.commit(ticket, {...update, rarities: {HEAD: null, CHEST: 'NOT_A_RARITY'}}, '2026-12-07T00:01:00Z');
+  assert.equal(h.gear.backgrounds.get('2:3'), null);
+  assert.equal(h.gear.backgrounds.get('2:7'), null);
+});
+
 test('rename clears imported data and stale writes cannot attach to the new name', () => {
   const h = harness();
   h.roster.getRange(2, 1, 1, 8).setValues([['Old Name', '', '', '', 'Tank', '', 'keep', '']]);

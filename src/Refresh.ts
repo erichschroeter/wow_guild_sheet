@@ -2,7 +2,13 @@ namespace Refresh {
   export type Section = 'profile' | 'equipment' | 'professions' | 'attunement';
   export type Update =
     | {section: 'profile'; ok: true; value: {id: number; className: string; level: number | string}}
-    | {section: 'equipment'; ok: true; value: Record<string, string>; resistances: Core.Resistances}
+    | {
+      section: 'equipment';
+      ok: true;
+      value: Record<string, string>;
+      rarities: Record<string, string | null>;
+      resistances: Core.Resistances;
+    }
     | {section: 'professions'; ok: true; value: string}
     | {section: 'attunement'; ok: true; value: boolean}
     | {section: Section; ok: false; message: string};
@@ -42,16 +48,20 @@ namespace Refresh {
     emit({section: 'profile', ok: true, value: profile});
 
     let equipment: Record<string, string> | undefined;
+    let rarities: Record<string, string | null> | undefined;
     let resistances: Core.Resistances | undefined;
     try {
       const data = client.get(name, '/equipment');
       verifyIdentity(data, profile.id);
       equipment = Core.equipment(data);
+      rarities = Core.equipmentRarities(data);
       resistances = Core.gearResistances(data);
     } catch (error) {
       failure('equipment', error, emit);
     }
-    if (equipment && resistances) emit({section: 'equipment', ok: true, value: equipment, resistances});
+    if (equipment && rarities && resistances) {
+      emit({section: 'equipment', ok: true, value: equipment, rarities, resistances});
+    }
 
     let professions: string | undefined;
     try {

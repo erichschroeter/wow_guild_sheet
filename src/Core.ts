@@ -69,8 +69,7 @@ namespace Core {
   }
 
   export function equipment(data: unknown): Record<string, string> {
-    const items = object(data)?.equipped_items;
-    if (!Array.isArray(items)) throw new MappingError('Equipment response is incomplete.');
+    const items = equipmentItems(data);
     const result: Record<string, string> = {};
     for (const slot of SLOTS) result[slot] = UNKNOWN;
     for (const value of items) {
@@ -81,6 +80,34 @@ namespace Core {
       }
     }
     return result;
+  }
+
+  export function equipmentRarities(data: unknown): Record<string, string | null> {
+    const result: Record<string, string | null> = {};
+    for (const slot of SLOTS) result[slot] = null;
+    for (const value of equipmentItems(data)) {
+      const item = object(value);
+      const slot = object(item?.slot)?.type;
+      if (typeof slot === 'string' && Object.prototype.hasOwnProperty.call(result, slot)) {
+        result[slot] = equipmentQuality(item?.quality);
+      }
+    }
+    return result;
+  }
+
+  function equipmentQuality(value: unknown): string | null {
+    if (typeof value === 'string' && value.trim()) return value.trim().toUpperCase();
+    const quality = object(value);
+    const type = quality?.type;
+    if (typeof type === 'string' && type.trim()) return type.trim().toUpperCase();
+    const name = label(quality?.name);
+    return name === UNKNOWN ? null : name.toLocaleUpperCase('en-US').replace(/\s+/g, '_');
+  }
+
+  function equipmentItems(data: unknown): unknown[] {
+    const items = object(data)?.equipped_items;
+    if (!Array.isArray(items)) throw new MappingError('Equipment response is incomplete.');
+    return items;
   }
 
   export function gearResistances(data: unknown): Resistances {

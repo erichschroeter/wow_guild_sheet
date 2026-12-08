@@ -41,6 +41,17 @@ test('profession and equipment mappings do not treat absent data as zero', () =>
   assert.throws(() => core.equipment({}), /equipment/i);
 });
 
+test('maps equipment rarity types by slot and leaves missing quality unknown', () => {
+  const rarities = core.equipmentRarities({equipped_items: [
+    {slot: {type: 'HEAD'}, quality: {type: 'LEGENDARY', name: 'Legendary'}},
+    {slot: {type: 'CHEST'}, quality: {type: 'EPIC', name: 'Epic'}},
+    {slot: {type: 'FEET'}},
+  ]});
+  assert.equal(rarities.HEAD, 'LEGENDARY');
+  assert.equal(rarities.CHEST, 'EPIC');
+  assert.equal(rarities.FEET, null);
+});
+
 test('sums reported resistance stats without confusing damage bonuses', () => {
   const data = {equipped_items: [
     {stats: [

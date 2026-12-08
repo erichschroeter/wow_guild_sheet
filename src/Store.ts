@@ -61,6 +61,17 @@ namespace Store {
     attunement: {status: 'profileStatus', updatedAt: 'attunementAt'},
   } as const satisfies Record<Refresh.Section, {status: RosterField; updatedAt: RosterField}>;
   const GEAR_HEADERS = ['Row ID', 'Character', ...Core.SLOTS, 'Updated'];
+  const GEAR_ITEM_START_COLUMN = 3;
+  const RARITY_COLORS: Record<string, string> = {
+    POOR: '#9D9D9D',
+    COMMON: '#FFFFFF',
+    UNCOMMON: '#1EFF00',
+    RARE: '#0070DD',
+    EPIC: '#A335EE',
+    LEGENDARY: '#FF8000',
+    ARTIFACT: '#E6CC80',
+    HEIRLOOM: '#00CCFF',
+  };
   const STATUS_HEADERS = ['Refresh status', 'Details'];
 
   interface RosterMigration {
@@ -339,13 +350,24 @@ namespace Store {
     });
   }
 
-  function updateGear(ticket: Ticket, values: Record<string, string>, timestamp: string): void {
+  function rarityColor(rarity: string | null | undefined): string | null {
+    return rarity && Object.prototype.hasOwnProperty.call(RARITY_COLORS, rarity) ? RARITY_COLORS[rarity] : null;
+  }
+
+  function updateGear(
+    ticket: Ticket,
+    values: Record<string, string>,
+    timestamp: string,
+    rarities: Record<string, string | null> = {},
+  ): void {
     const gear = sheet('Gear');
     const entries = rows(gear, GEAR_HEADERS.length);
     const matches = entries.map((entry, i) => entry[0] === ticket.rowId ? i + 2 : 0).filter(Boolean);
     if (matches.length > 1) throw new Error('Duplicate gear row IDs detected.');
     const row = matches[0] || gear.getLastRow() + 1;
     write(gear, row, 0, [ticket.rowId, ticket.name, ...Core.SLOTS.map(slot => values[slot] || Core.UNKNOWN), timestamp]);
+    gear.getRange(row, GEAR_ITEM_START_COLUMN, 1, Core.SLOTS.length)
+      .setBackgrounds([Core.SLOTS.map(slot => rarityColor(rarities[slot]))]);
   }
 
   export function commit(ticket: Ticket, update: Refresh.Update, timestamp: string): boolean {
@@ -380,7 +402,7 @@ namespace Store {
         write(roster, rowNumber, COL.characterId, [update.value.id]);
         writeSectionStatus(roster, rowNumber, update.section, 'Pending: Onyxia', timestamp);
       } else if (update.section === 'equipment') {
-        updateGear(ticket, update.value, timestamp);
+        updateGear(ticket, update.value, timestamp, update.rarities);
         write(roster, rowNumber, COL[RESISTANCE_FIELDS[0]],
           update.resistances.map(value => value === null ? Core.UNKNOWN : value));
         writeSectionStatus(roster, rowNumber, update.section, 'Fresh', timestamp);
