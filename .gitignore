@@ -1,1 +1,8 @@
 .credentials
+node_modules/
+.npm-cache/
+dist/
+build/
+.clasp.json
+.clasprc.json
+.clasp-oauth-client.json
