@@ -1,36 +1,73 @@
 namespace Store {
   export interface Ticket {rowId: string; name: string; requestId: string}
-  const ROSTER_HEADERS = [
-    'Character', 'lvl', 'Class', 'Onyxia Attuned', 'Role', 'Spec/build', 'Notes',
-    'Main character', 'Primary professions', 'Fire resistance', 'Frost resistance',
-    'Nature resistance', 'Shadow resistance', 'Arcane resistance', 'Profile status', 'Profile updated',
-    'Gear status', 'Gear updated', 'Professions status', 'Professions updated', 'Onyxia updated',
-    'Row ID', 'Request ID', 'Imported name', 'Character ID',
-  ];
+  const ROSTER_FIELDS = [
+    {key: 'name', header: 'Character'},
+    {key: 'level', header: 'lvl'},
+    {key: 'className', header: 'Class'},
+    {key: 'attuned', header: 'Onyxia Attuned'},
+    {key: 'role', header: 'Role'},
+    {key: 'spec', header: 'Spec/build'},
+    {key: 'notes', header: 'Notes'},
+    {key: 'main', header: 'Main character'},
+    {key: 'professions', header: 'Primary professions'},
+    {key: 'fireResistance', header: 'Fire resistance'},
+    {key: 'frostResistance', header: 'Frost resistance'},
+    {key: 'natureResistance', header: 'Nature resistance'},
+    {key: 'shadowResistance', header: 'Shadow resistance'},
+    {key: 'arcaneResistance', header: 'Arcane resistance'},
+    {key: 'profileStatus', header: 'Profile status'},
+    {key: 'profileAt', header: 'Profile updated'},
+    {key: 'gearStatus', header: 'Gear status'},
+    {key: 'gearAt', header: 'Gear updated'},
+    {key: 'professionsStatus', header: 'Professions status'},
+    {key: 'professionsAt', header: 'Professions updated'},
+    {key: 'attunementAt', header: 'Onyxia updated'},
+    {key: 'rowId', header: 'Row ID'},
+    {key: 'requestId', header: 'Request ID'},
+    {key: 'importedName', header: 'Imported name'},
+    {key: 'characterId', header: 'Character ID'},
+  ] as const;
+  type RosterField = typeof ROSTER_FIELDS[number]['key'];
+  const ROSTER_HEADERS = ROSTER_FIELDS.map(field => field.header);
+  const ROSTER_HEADER_SET = new Set<string>(ROSTER_HEADERS);
+  const COL = ROSTER_FIELDS.reduce((columns, field, index) => {
+    columns[field.key] = index;
+    return columns;
+  }, {} as Record<RosterField, number>);
+  const RESISTANCE_FIELDS = [
+    'fireResistance', 'frostResistance', 'natureResistance', 'shadowResistance', 'arcaneResistance',
+  ] as const;
+  const INTERNAL_FIELDS = ['rowId', 'requestId', 'importedName', 'characterId'] as const;
+  const SECTION_COLUMNS = {
+    profile: {status: 'profileStatus', updatedAt: 'profileAt'},
+    equipment: {status: 'gearStatus', updatedAt: 'gearAt'},
+    professions: {status: 'professionsStatus', updatedAt: 'professionsAt'},
+    attunement: {status: 'profileStatus', updatedAt: 'attunementAt'},
+  } as const satisfies Record<Refresh.Section, {status: RosterField; updatedAt: RosterField}>;
   const GEAR_HEADERS = ['Row ID', 'Character', ...Core.SLOTS, 'Updated'];
   const STATUS_HEADERS = ['Refresh status', 'Details'];
-  const COL = {name: 0, level: 1, className: 2, attuned: 3, role: 4, spec: 5, notes: 6, main: 7,
-    professions: 8, resistances: 9, profileStatus: 14, profileAt: 15, gearStatus: 16, gearAt: 17,
-    professionsStatus: 18, professionsAt: 19, attunementAt: 20, rowId: 21, requestId: 22,
-    importedName: 23, characterId: 24};
 
-  function ensureRosterSchema(target: GoogleAppsScript.Spreadsheet.Sheet): void {
-    const lastColumn = target.getLastColumn();
-    const headers = target.getRange(1, 1, 1, lastColumn).getValues()[0] as string[];
+  interface RosterMigration {
+    aliases: {column: number; header: string}[];
+    obsoleteColumns: number[];
+    addAttunementTimestamp: boolean;
+    profileStatusColumn: number;
+  }
+
+  function planRosterMigration(headers: string[]): RosterMigration | null {
     const aliases: Record<string, string> = {
       'Level': 'lvl', 'Onyxia progress': 'Onyxia Attuned',
       'Onyxia attuned': 'Onyxia Attuned', 'Spec / build': 'Spec/build',
     };
     const obsolete = new Set(['Onyxia status', 'Onyxia readiness']);
     if (ROSTER_HEADERS.every((header, i) => headers[i] === header) &&
-        !headers.slice(ROSTER_HEADERS.length).some(header => obsolete.has(header))) return;
-
+        !headers.some(header => obsolete.has(header))) return null;
     const positions = new Map<string, number>();
     let finalKnownColumn = 0;
     for (let i = 0; i < headers.length; i++) {
       if (obsolete.has(headers[i])) continue;
       const header = aliases[headers[i]] || headers[i];
-      if (header && ROSTER_HEADERS.includes(header)) {
+      if (header && ROSTER_HEADER_SET.has(header)) {
         if (positions.has(header)) throw new Error(`Duplicate Roster header "${header}"; no changes made.`);
         positions.set(header, i + 1);
         finalKnownColumn = i + 1;
@@ -38,26 +75,45 @@ namespace Store {
     }
     const missing = ROSTER_HEADERS.filter(header => header !== 'Onyxia updated' && !positions.has(header));
     const unknown = headers.slice(0, finalKnownColumn).some((header, i) =>
-      header && !obsolete.has(header) && !ROSTER_HEADERS.includes(aliases[header] || header));
+      header && !obsolete.has(header) && !ROSTER_HEADER_SET.has(aliases[header] || header));
     if (missing.length || unknown) {
       throw new Error(`Roster already exists with different headers (${missing.join(', ') || 'unrecognized column'}); no changes made.`);
     }
+    return {
+      aliases: headers.flatMap((header, i) => aliases[header] ? [{column: i + 1, header: aliases[header]}] : []),
+      obsoleteColumns: headers.flatMap((header, i) => obsolete.has(header) ? [i + 1] : []),
+      addAttunementTimestamp: !positions.has('Onyxia updated'),
+      profileStatusColumn: positions.get('Profile status') || 0,
+    };
+  }
 
-    const obsoleteColumns = headers.flatMap((header, i) => obsolete.has(header) ? [i + 1] : []);
+  function migrateRosterSchema(
+    target: GoogleAppsScript.Spreadsheet.Sheet,
+    migration: RosterMigration,
+  ): void {
     const rowCount = target.getLastRow() - 1;
     const onyxiaStatuses = rowCount > 0
-      ? obsoleteColumns.map(column => target.getRange(2, column, rowCount, 1).getValues().map(row => String(row[0] || '')))
+      ? migration.obsoleteColumns.map(column =>
+        target.getRange(2, column, rowCount, 1).getValues().map(row => String(row[0] || '')))
       : [];
-    for (let i = 0; i < headers.length; i++) {
-      const canonical = aliases[headers[i]];
-      if (canonical) target.getRange(1, i + 1).setValue(canonical);
+    for (let i = 0; i < rowCount; i++) {
+      const onyxiaStatus = onyxiaStatuses.map(statuses => statuses[i] || '')
+        .find(status => /^(Stale|Error): /.test(status)) ||
+        onyxiaStatuses.map(statuses => statuses[i] || '').find(Boolean) || '';
+      const profileStatus = String(target.getRange(i + 2, migration.profileStatusColumn).getValue() || '');
+      if (onyxiaStatus && onyxiaStatus !== 'Fresh' && !/^(Stale|Error): /.test(profileStatus)) {
+        const status = /^(Stale|Error): /.test(onyxiaStatus)
+          ? onyxiaStatus.replace(/^(Stale|Error): /, '$1: Onyxia: ') : 'Pending: Onyxia';
+        target.getRange(i + 2, migration.profileStatusColumn).setValue(status);
+      }
     }
-    obsoleteColumns.slice().reverse().forEach(column => target.deleteColumn(column));
-
-    if (!positions.has('Onyxia updated')) {
+    migration.aliases.forEach(alias => target.getRange(1, alias.column).setValue(alias.header));
+    migration.obsoleteColumns.slice().reverse().forEach(column => target.deleteColumn(column));
+    if (migration.addAttunementTimestamp) {
       target.insertColumnBefore(COL.attunementAt + 1);
       target.getRange(1, COL.attunementAt + 1).setValue('Onyxia updated');
     }
+
     const count = target.getLastRow() - 1;
     for (let i = 0; i < ROSTER_HEADERS.length; i++) {
       const current = target.getRange(1, 1, 1, target.getLastColumn()).getValues()[0] as string[];
@@ -66,28 +122,26 @@ namespace Store {
       if (source !== i + 1) target.moveColumns(target.getRange(1, source, target.getMaxRows(), 1), i + 1);
     }
     for (let i = 0; i < count; i++) {
-      for (let school = 0; school < 5; school++) {
-        const cell = target.getRange(i + 2, COL.resistances + school + 1);
+      for (const field of RESISTANCE_FIELDS) {
+        const cell = target.getRange(i + 2, COL[field] + 1);
         const value = cell.getValue();
         if (typeof value === 'string' && /^~-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value)) {
           const number = Number(value.slice(1));
           if (Number.isFinite(number)) cell.setValue(number);
         }
       }
-      const onyxiaStatus = onyxiaStatuses.map(statuses => statuses[i] || '')
-        .find(status => /^(Stale|Error): /.test(status)) ||
-        onyxiaStatuses.map(statuses => statuses[i] || '').find(Boolean) || '';
-      const profileStatus = String(target.getRange(i + 2, COL.profileStatus + 1).getValue() || '');
-      if (onyxiaStatus && onyxiaStatus !== 'Fresh' && !/^(Stale|Error): /.test(profileStatus)) {
-        const status = /^(Stale|Error): /.test(onyxiaStatus)
-          ? onyxiaStatus.replace(/^(Stale|Error): /, '$1: Onyxia: ') : 'Pending: Onyxia';
-        target.getRange(i + 2, COL.profileStatus + 1).setValue(status);
-      }
     }
     target.getRange(1, 1, 1, ROSTER_HEADERS.length).setValues([ROSTER_HEADERS]);
     if (target.getMaxColumns() < ROSTER_HEADERS.length) {
       target.insertColumnsAfter(target.getMaxColumns(), ROSTER_HEADERS.length - target.getMaxColumns());
     }
+  }
+
+  function ensureRosterSchema(target: GoogleAppsScript.Spreadsheet.Sheet): void {
+    const lastColumn = target.getLastColumn();
+    const headers = target.getRange(1, 1, 1, lastColumn).getValues()[0] as string[];
+    const migration = planRosterMigration(headers);
+    if (migration) migrateRosterSchema(target, migration);
   }
 
   export function locked<T>(work: () => T): T {
@@ -137,7 +191,7 @@ namespace Store {
       const roster = makeSheet('Roster', ROSTER_HEADERS);
       makeSheet('Gear', GEAR_HEADERS);
       makeSheet('Refresh status', STATUS_HEADERS);
-      roster.hideColumns(COL.rowId + 1, 4);
+      roster.hideColumns(COL[INTERNAL_FIELDS[0]] + 1, INTERNAL_FIELDS.length);
     });
   }
 
@@ -160,6 +214,18 @@ namespace Store {
       .setValues([values.map(value => typeof value === 'string' ? Core.sheetText(value) : value)]);
   }
 
+  function writeSectionStatus(
+    target: GoogleAppsScript.Spreadsheet.Sheet,
+    row: number,
+    section: Refresh.Section,
+    status: string,
+    timestamp?: string,
+  ): void {
+    const columns = SECTION_COLUMNS[section];
+    write(target, row, COL[columns.status], [status]);
+    if (timestamp !== undefined) write(target, row, COL[columns.updatedAt], [timestamp]);
+  }
+
   function locate(target: GoogleAppsScript.Spreadsheet.Sheet, id: string): number | undefined {
     const matches = rows(target, ROSTER_HEADERS.length)
       .map((row, i) => row[COL.rowId] === id ? i + 2 : 0).filter(Boolean);
@@ -180,14 +246,17 @@ namespace Store {
       write(target, row, COL.level, [Core.UNKNOWN]);
       write(target, row, COL.className, [Core.UNKNOWN]);
       write(target, row, COL.characterId, ['']);
-      write(target, row, COL.profileStatus, ['Unknown', '']);
+      writeSectionStatus(target, row, section, 'Unknown');
+      write(target, row, COL.profileAt, ['']);
     } else if (section === 'equipment') {
       deleteGear(id);
-      write(target, row, COL.resistances, Array(5).fill(Core.UNKNOWN) as string[]);
-      write(target, row, COL.gearStatus, ['Unknown', '']);
+      write(target, row, COL[RESISTANCE_FIELDS[0]], Array(RESISTANCE_FIELDS.length).fill(Core.UNKNOWN) as string[]);
+      writeSectionStatus(target, row, section, 'Unknown');
+      write(target, row, COL.gearAt, ['']);
     } else if (section === 'professions') {
       write(target, row, COL.professions, [Core.UNKNOWN]);
-      write(target, row, COL.professionsStatus, ['Unknown', '']);
+      writeSectionStatus(target, row, section, 'Unknown');
+      write(target, row, COL.professionsAt, ['']);
     } else {
       write(target, row, COL.attuned, [Core.UNKNOWN]);
       write(target, row, COL.attunementAt, ['']);
@@ -208,10 +277,9 @@ namespace Store {
       write(roster, rowNumber, COL.rowId, [id]);
     }
     const changed = row[COL.importedName] !== name;
-    for (const [section, at] of [
-      ['profile', COL.profileAt], ['equipment', COL.gearAt], ['professions', COL.professionsAt], ['attunement', COL.attunementAt],
-    ] as const) {
-      if (changed || Core.expired(String(row[at] || ''), now)) clearSection(roster, rowNumber, section, id);
+    for (const section of ['profile', 'equipment', 'professions', 'attunement'] as const) {
+      const updatedAt = COL[SECTION_COLUMNS[section].updatedAt];
+      if (changed || Core.expired(String(row[updatedAt] || ''), now)) clearSection(roster, rowNumber, section, id);
     }
     if (changed) {
       write(roster, rowNumber, COL.importedName, [name]);
@@ -256,10 +324,8 @@ namespace Store {
       if (!rowNumber) return false;
       const row = readRow(roster, rowNumber);
       if (String(row[COL.name]).trim() !== ticket.name || row[COL.requestId] !== ticket.requestId) return false;
-      const status = update.section === 'profile' ? COL.profileStatus :
-        update.section === 'equipment' ? COL.gearStatus :
-        update.section === 'professions' ? COL.professionsStatus : COL.profileStatus;
-      const at = update.section === 'attunement' ? COL.attunementAt : status + 1;
+      const sectionColumns = SECTION_COLUMNS[update.section];
+      const at = COL[sectionColumns.updatedAt];
       if (!update.ok) {
         const fresh = !Core.expired(String(row[at] || ''), Date.parse(timestamp));
         if (!fresh) clearSection(roster, rowNumber, update.section, ticket.rowId);
@@ -267,8 +333,8 @@ namespace Store {
           /^(Stale|Error): /.test(String(row[COL.profileStatus] || '')) &&
           !String(row[COL.profileStatus]).includes(': Onyxia: ');
         if (!profileFailed) {
-          write(roster, rowNumber, status, [(fresh ? 'Stale: ' : 'Error: ') +
-            (update.section === 'attunement' ? 'Onyxia: ' : '') + update.message]);
+          writeSectionStatus(roster, rowNumber, update.section, (fresh ? 'Stale: ' : 'Error: ') +
+            (update.section === 'attunement' ? 'Onyxia: ' : '') + update.message);
         }
       } else if (update.section === 'profile') {
         if (row[COL.characterId] && Number(row[COL.characterId]) !== update.value.id) {
@@ -279,18 +345,18 @@ namespace Store {
         write(roster, rowNumber, COL.level, [update.value.level]);
         write(roster, rowNumber, COL.className, [update.value.className]);
         write(roster, rowNumber, COL.characterId, [update.value.id]);
-        write(roster, rowNumber, status, ['Pending: Onyxia', timestamp]);
+        writeSectionStatus(roster, rowNumber, update.section, 'Pending: Onyxia', timestamp);
       } else if (update.section === 'equipment') {
         updateGear(ticket, update.value, timestamp);
-        write(roster, rowNumber, COL.resistances, update.resistances.map(value => value === null ? Core.UNKNOWN : value));
-        write(roster, rowNumber, status, ['Fresh', timestamp]);
+        write(roster, rowNumber, COL[RESISTANCE_FIELDS[0]],
+          update.resistances.map(value => value === null ? Core.UNKNOWN : value));
+        writeSectionStatus(roster, rowNumber, update.section, 'Fresh', timestamp);
       } else if (update.section === 'professions') {
         write(roster, rowNumber, COL.professions, [update.value]);
-        write(roster, rowNumber, status, ['Fresh', timestamp]);
+        writeSectionStatus(roster, rowNumber, update.section, 'Fresh', timestamp);
       } else {
         write(roster, rowNumber, COL.attuned, [update.value]);
-        write(roster, rowNumber, COL.attunementAt, [timestamp]);
-        write(roster, rowNumber, COL.profileStatus, ['Fresh']);
+        writeSectionStatus(roster, rowNumber, update.section, 'Fresh', timestamp);
       }
       return true;
     });

@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 
 class Sheet {
-  constructor(name) { this.name = name; this.rows = []; this.maxColumns = 26; }
+  constructor(name) { this.name = name; this.rows = []; this.maxColumns = 26; this.failMoveAfter = 0; this.moveCount = 0; }
   getName() { return this.name; }
   getLastRow() {
     let last = this.rows.length;
@@ -47,10 +47,15 @@ class Sheet {
   }
   insertColumnBefore(col) { this.insertColumnsAfter(col - 1, 1); }
   moveColumns(range, destination) {
+    this.moveCount++;
     const source = range.col;
     const values = this.rows.map(row => row.splice(source - 1, 1)[0] ?? '');
     const index = destination - 1;
     this.rows.forEach((row, i) => row.splice(index, 0, values[i]));
+    if (this.failMoveAfter && this.moveCount === this.failMoveAfter) {
+      this.failMoveAfter = 0;
+      throw new Error('Simulated interrupted column move.');
+    }
   }
   deleteRow(row) { this.rows.splice(row - 1, 1); }
 }
@@ -222,6 +227,19 @@ test('migration converts resistance values and preserves gear and custom columns
   assert.equal(h.roster.getRange(1, 26).getValues()[0][0], 'Custom');
   assert.equal(h.roster.getRange(2, 26).getValues()[0][0], 'keep');
   assert.equal(value(h.roster, 2, 'Profile status'), 'Stale: Onyxia: Quest unavailable');
+});
+
+test('interrupted migration retains old Onyxia status and can be retried', () => {
+  const h = harness();
+  legacyRoster(h);
+  h.roster.getRange(2, 1).setValue('Example Name');
+  h.roster.getRange(2, col(h.roster, 'Onyxia status')).setValue('Stale: Quest unavailable');
+  h.roster.getRange(2, col(h.roster, 'Profile status')).setValue('Fresh');
+  h.roster.failMoveAfter = 2;
+  assert.throws(() => h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z')), /interrupted/);
+  h.store.setup();
+  assert.equal(value(h.roster, 2, 'Profile status'), 'Stale: Onyxia: Quest unavailable');
+  assert.equal(value(h.roster, 1, 'Onyxia Attuned'), 'Onyxia Attuned');
 });
 
 test('profile status reports quest failure without hiding profile errors', () => {
