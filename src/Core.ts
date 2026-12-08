@@ -6,6 +6,11 @@ namespace Core {
     'WRIST', 'HANDS', 'WAIST', 'LEGS', 'FEET', 'FINGER_1', 'FINGER_2',
     'TRINKET_1', 'TRINKET_2', 'MAIN_HAND', 'OFF_HAND', 'RANGED',
   ] as const;
+  const RESISTANCE_TYPES = [
+    'FIRE_RESISTANCE', 'FROST_RESISTANCE', 'NATURE_RESISTANCE',
+    'SHADOW_RESISTANCE', 'ARCANE_RESISTANCE',
+  ] as const;
+  export type Resistances = [number | null, number | null, number | null, number | null, number | null];
 
   type ObjectValue = Record<string, unknown>;
 
@@ -76,6 +81,33 @@ namespace Core {
       }
     }
     return result;
+  }
+
+  export function gearResistances(data: unknown): Resistances {
+    const items = object(data)?.equipped_items;
+    if (!Array.isArray(items)) throw new MappingError('Equipment response is incomplete.');
+    const totals: Resistances = [0, 0, 0, 0, 0];
+    let hasStats = false;
+    for (const value of items) {
+      const stats = object(value)?.stats;
+      if (!Array.isArray(stats)) continue;
+      hasStats = true;
+      for (const entry of stats) {
+        const stat = object(entry);
+        const type = object(stat?.type)?.type;
+        const index = RESISTANCE_TYPES.findIndex(expected => expected === type);
+        if (index < 0 || totals[index] === null) continue;
+        const amount = stat?.value;
+        const current = totals[index];
+        if (typeof amount !== 'number' || !Number.isFinite(amount) || current === null ||
+            !Number.isFinite(current + amount)) {
+          totals[index] = null;
+        } else {
+          totals[index] = current + amount;
+        }
+      }
+    }
+    return hasStats ? totals : [null, null, null, null, null];
   }
 
   export function httpCategory(status: number): 'credentials' | 'transient' | 'missing' | 'error' {

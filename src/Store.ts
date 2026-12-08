@@ -9,7 +9,7 @@ namespace Store {
   ];
   const GEAR_HEADERS = ['Row ID', 'Character', ...Core.SLOTS, 'Updated'];
   const STATUS_HEADERS = ['Refresh status', 'Details'];
-  const COL = {name: 0, className: 5, level: 6, professions: 7, profileStatus: 15,
+  const COL = {name: 0, className: 5, level: 6, professions: 7, resistances: 8, profileStatus: 15,
     profileAt: 16, gearStatus: 17, gearAt: 18, professionsStatus: 19, professionsAt: 20,
     rowId: 21, requestId: 22, importedName: 23, characterId: 24};
 
@@ -103,6 +103,7 @@ namespace Store {
       write(target, row, COL.profileStatus, ['Unknown', '']);
     } else if (section === 'equipment') {
       deleteGear(id);
+      write(target, row, COL.resistances, Array(5).fill(Core.UNKNOWN) as string[]);
       write(target, row, COL.gearStatus, ['Unknown', '']);
     } else {
       write(target, row, COL.professions, [Core.UNKNOWN]);
@@ -188,6 +189,7 @@ namespace Store {
         write(roster, rowNumber, status, ['Fresh', timestamp]);
       } else if (update.section === 'equipment') {
         updateGear(ticket, update.value, timestamp);
+        write(roster, rowNumber, COL.resistances, update.resistances.map(value => value === null ? Core.UNKNOWN : `~${value}`));
         write(roster, rowNumber, status, ['Fresh', timestamp]);
       } else {
         write(roster, rowNumber, COL.professions, [update.value]);

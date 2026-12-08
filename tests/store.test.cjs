@@ -68,12 +68,27 @@ test('rename clears imported data and stale writes cannot attach to the new name
   h.roster.getRange(2, 1, 1, 5).setValues([['Old Name', '', 'Tank', '', 'keep']]);
   const old = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
   h.store.commit(old, {section: 'profile', ok: true, value: {id: 42, className: 'Mage', level: 60}}, '2026-12-07T00:00:00Z');
+  const equipment = {section: 'equipment', ok: true, value: {HEAD: 'Hat'}, resistances: [0, 0, 0, 10, 0]};
+  h.store.commit(old, equipment, '2026-12-07T00:00:00Z');
   h.roster.getRange(2, 1).setValue('New Name');
   const current = h.store.prepare(2, Date.parse('2026-12-07T00:01:00Z'));
   assert.equal(h.roster.getRange(2, 6).getValues()[0][0], 'Unknown');
   assert.equal(h.store.commit(old, {section: 'profile', ok: true, value: {id: 42, className: 'Mage', level: 60}}, '2026-12-07T00:02:00Z'), false);
+  assert.equal(h.store.commit(old, equipment, '2026-12-07T00:02:00Z'), false);
+  assert.deepEqual(h.roster.getRange(2, 9, 1, 5).getValues()[0], Array(5).fill('Unknown'));
   assert.notEqual(current.requestId, old.requestId);
   assert.equal(h.roster.getRange(2, 5).getValues()[0][0], 'keep');
+});
+
+test('a changed character ID clears previously imported resistance subtotals', () => {
+  const h = harness();
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  h.store.commit(ticket, {section: 'profile', ok: true, value: {id: 42, className: 'Mage', level: 60}}, '2026-12-07T00:00:00Z');
+  h.store.commit(ticket, {section: 'equipment', ok: true, value: {HEAD: 'Hat'}, resistances: [0, 0, 0, 10, 0]}, '2026-12-07T00:00:00Z');
+  h.store.commit(ticket, {section: 'profile', ok: true, value: {id: 43, className: 'Mage', level: 60}}, '2026-12-07T00:01:00Z');
+  assert.deepEqual(h.roster.getRange(2, 9, 1, 5).getValues()[0], Array(5).fill('Unknown'));
+  assert.equal(h.gear.getLastRow(), 1);
 });
 
 test('deleted rows are not recreated and expired values are cleared', () => {
@@ -92,12 +107,15 @@ test('section failures retain fresh data as stale but expire old gear', () => {
   const h = harness();
   h.roster.getRange(2, 1).setValue('Example Name');
   const ticket = h.store.prepare(2, Date.parse('2026-11-01T00:00:00Z'));
-  h.store.commit(ticket, {section: 'equipment', ok: true, value: {HEAD: 'Hat'}}, '2026-11-01T00:00:00Z');
+  h.store.commit(ticket, {section: 'equipment', ok: true, value: {HEAD: 'Hat'}, resistances: [0, 5, null, 10, 0]}, '2026-11-01T00:00:00Z');
+  assert.deepEqual(h.roster.getRange(2, 9, 1, 5).getValues()[0], ['~0', '~5', 'Unknown', '~10', '~0']);
   h.store.commit(ticket, {section: 'equipment', ok: false, message: 'Temporary failure'}, '2026-11-02T00:00:00Z');
   assert.equal(h.roster.getRange(2, 18).getValues()[0][0], 'Stale: Temporary failure');
+  assert.equal(h.roster.getRange(2, 12).getValues()[0][0], '~10');
   assert.equal(h.gear.getLastRow(), 2);
   h.store.commit(ticket, {section: 'equipment', ok: false, message: 'Temporary failure'}, '2026-12-07T00:00:00Z');
   assert.equal(h.roster.getRange(2, 18).getValues()[0][0], 'Error: Temporary failure');
+  assert.deepEqual(h.roster.getRange(2, 9, 1, 5).getValues()[0], Array(5).fill('Unknown'));
   assert.equal(h.gear.getLastRow(), 1);
 });
 

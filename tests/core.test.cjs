@@ -41,6 +41,32 @@ test('profession and equipment mappings do not treat absent data as zero', () =>
   assert.throws(() => core.equipment({}), /equipment/i);
 });
 
+test('sums reported resistance stats without confusing damage bonuses', () => {
+  const data = {equipped_items: [
+    {stats: [
+      {type: {type: 'SHADOW_RESISTANCE'}, value: 10},
+      {type: {type: 'FIRE_RESISTANCE'}, value: 4},
+      {type: {type: 'BONUS_STAT_FIRE_DAMAGE_DONE'}, value: 23},
+    ]},
+    {stats: [
+      {type: {type: 'SHADOW_RESISTANCE'}, value: 5},
+      {type: {type: 'FROST_RESISTANCE'}, value: 7},
+    ]},
+    {},
+  ]};
+  assert.deepEqual(plain(core.gearResistances(data)), [4, 7, 0, 15, 0]);
+});
+
+test('distinguishes missing and malformed resistance data from a reported zero', () => {
+  assert.deepEqual(plain(core.gearResistances({equipped_items: [{}, {}]})), [null, null, null, null, null]);
+  assert.deepEqual(plain(core.gearResistances({equipped_items: [{stats: [
+    {type: {type: 'SHADOW_RESISTANCE'}, value: 10},
+    {type: {type: 'SHADOW_RESISTANCE'}, value: 'bad'},
+    {type: {type: 'NATURE_RESISTANCE'}, value: 3},
+  ]}]})), [0, 0, 3, null, 0]);
+  assert.throws(() => core.gearResistances({}), /equipment/i);
+});
+
 test('retry classification distinguishes credentials and transient failures', () => {
   assert.equal(core.httpCategory(401), 'credentials');
   assert.equal(core.httpCategory(403), 'credentials');

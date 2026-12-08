@@ -30,7 +30,7 @@ An implementation-ready handoff for a GitHub-hosted project that maintains a Goo
 - [Concurrent Sheet update safeguards](sheet-concurrency-research.md): Sheets batches and Apps Script locks cannot by themselves prevent races with unrestricted human edits; the workflow and guarantees need a decision.
 - [Concurrent Sheet update design](sheet-concurrency-decision.md): Keep direct Sheet editing and best-effort safeguards, accepting residual races with human edits.
 - [Worksheet data and manual inputs](worksheet-data.md): Define roster and gear fields, manual role/spec/notes, gear-only resistances, and evidence-based Onyxia quest progress.
-- [Equipped gear resistance mapping](gear-resistance-mapping.md): Public references do not establish complete Forever resistance or enchantment semantics; unverified totals remain Unknown.
+- [Equipped gear resistance mapping](gear-resistance-mapping.md): Public references do not establish complete resistance or enchantment semantics; the user later accepted approximate reported subtotals.
 - [Onyxia quest progress mapping](onyxia-quest-mapping.md): Blizzard describes faction questlines and the amulet requirement, but Forever quest IDs and completed-quest completeness remain unverified.
 - [Regression and acceptance criteria](test-acceptance.md): Require isolated Apps Script checks before merge and separate owner-controlled live checks before use and after relevant integration changes.
 - [Apps Script-only refresh architecture](apps-script-only-refresh.md): Use bound Apps Script for all refreshes, with bounded continuation, script coordination, and unverified no-billing feasibility.

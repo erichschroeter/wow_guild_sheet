@@ -38,6 +38,18 @@ test('successful sections are independent and uncertain data stays Unknown', () 
   assert.equal(result.updates[2].value, 'Alchemy 150');
 });
 
+test('equipment refresh emits gear and reported resistance subtotals together', () => {
+  const result = run({
+    '': profile,
+    '/equipment': {equipped_items: [{slot: {type: 'HEAD'}, name: 'Hat', stats: [
+      {type: {type: 'SHADOW_RESISTANCE'}, value: 10},
+    ]}]},
+    '/professions': {primaries: []},
+  });
+  assert.deepEqual(result.updates[1].resistances, [0, 0, 0, 10, 0]);
+  assert.equal(result.updates[1].value.HEAD, 'Hat');
+});
+
 test('profile failure does not attach other sections to an unverified character', () => {
   const result = run({'': new Blizzard.RequestError('missing', 'not found')});
   assert.deepEqual(result.updates.map(x => [x.section, x.ok]), [
