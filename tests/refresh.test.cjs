@@ -22,8 +22,9 @@ function run(responses) {
     itemLevel(reference) {
       const response = responses.itemLevels?.[reference?.id];
       if (response && typeof response.category === 'string') throw response;
-      if (typeof response !== 'number') throw new Blizzard.RequestError('error', 'Missing item level.');
-      return response;
+      if (typeof response === 'number') return {level: response, source: 'forever'};
+      if (response && typeof response.level === 'number') return response;
+      throw new Blizzard.RequestError('error', 'Missing item level.');
     },
   };
   let thrown;
@@ -45,6 +46,18 @@ test('successful sections are independent and uncertain data stays Unknown', () 
     ['profile', true], ['equipment', false], ['professions', true], ['attunement', true]
   ]);
   assert.equal(result.updates[2].value, 'Alchemy 150');
+});
+
+test('equipment refresh retains the source of Classic Era fallback levels', () => {
+  const result = run({
+    '': profile,
+    '/equipment': {equipped_items: [{slot: {type: 'HEAD'}, item: {id: 1}, name: 'Hat'}]},
+    '/professions': {primaries: []},
+    itemLevels: {1: {level: 75, source: 'classic-era'}},
+  });
+  assert.equal(result.updates[1].levels.HEAD, 75);
+  assert.deepEqual(result.updates[1].classicFallbackSlots, ['HEAD']);
+  assert.equal(result.updates[1].itemLevelFailures, 0);
 });
 
 test('equipment refresh emits gear and reported resistance subtotals together', () => {

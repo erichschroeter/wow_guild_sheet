@@ -16,3 +16,9 @@ Another tracked character associated with a teammate's main character.
 
 **Gear resistance**:
 A character's resistance contributed by currently equipped items, excluding buffs and non-gear effects.
+
+**Equipped item level**:
+The average item level of a character's currently equipped gear.
+
+**Best-available item level**:
+The highest average item level obtainable with gear the character can wear from currently equipped items and bags, excluding bank items.

@@ -282,6 +282,39 @@ test('gear level columns are compact, display values, and mark incomplete lookup
   assert.match(value(h.roster, 2, 'Gear status'), /^Partial:.*1/);
 });
 
+test('Classic Era fallback levels are visibly marked and removed when manually overridden', () => {
+  const h = harness();
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  const update = {
+    section: 'equipment', ok: true, value: {HEAD: 'Hat'}, rarities: {}, levels: {HEAD: 100},
+    classicFallbackSlots: ['HEAD'], itemIdentities: {HEAD: 'head'},
+    itemLevelFailures: 0, resistances: [0, 0, 0, 0, 0],
+  };
+  h.store.commit(ticket, update, '2026-12-07T00:00:00Z');
+  const levelColumn = col(h.gear, 'HEAD') + 1;
+  assert.equal(h.gear.backgrounds.get(`2:${levelColumn}`), '#FFF2CC');
+  assert.match(value(h.roster, 2, 'Gear status'), /Partial:.*Classic Era fallback \(1\).*unverified/);
+  h.gear.getRange(2, levelColumn).setValue(110);
+  h.store.commit(ticket, update, '2026-12-07T00:01:00Z');
+  assert.equal(h.gear.getRange(2, levelColumn).getValue(), 110);
+  assert.equal(h.gear.backgrounds.get(`2:${levelColumn}`), null);
+  assert.equal(value(h.roster, 2, 'Gear status'), 'Fresh');
+});
+
+test('Gear status reports both unavailable levels and unverified fallback values', () => {
+  const h = harness();
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  h.store.commit(ticket, {
+    section: 'equipment', ok: true, value: {HEAD: 'Hat', CHEST: 'Robe'}, rarities: {},
+    levels: {HEAD: 100}, itemIdentities: {HEAD: 'head', CHEST: 'chest'},
+    classicFallbackSlots: ['HEAD'], itemLevelFailures: 1, resistances: [0, 0, 0, 0, 0],
+  }, '2026-12-07T00:00:00Z');
+  assert.match(value(h.roster, 2, 'Gear status'), /unavailable \(1\).*fallback \(1\).*unverified/);
+  assert.equal(h.gear.getRange(2, col(h.gear, 'CHEST') + 1).getValue(), '');
+});
+
 test('gear score uses zero for missing equipped levels and updates for manual edits', () => {
   const h = harness();
   assert.equal(h.gear.getRange(1, 2).getValue(), 'iLvl est.');

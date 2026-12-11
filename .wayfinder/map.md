@@ -11,7 +11,7 @@ An implementation-ready handoff for a GitHub-hosted project that maintains a Goo
 
 - Official Blizzard WoW Forever, Normal ruleset, North America. Blizzard describes rulesets rather than traditional realms; API behavior still needs verification.
 - Public GitHub repository; sheet viewable by anyone with the link, with editing restricted to invited people.
-- Desired fields: name, class, role, specialization, level, gear, primary professions, gear-only resistances, and Onyxia progress. Keep teammate-entered information separate from imported data.
+- Desired fields: name, class, role, specialization, level, equipped and best-available item level, gear, primary professions, gear-only resistances, and Onyxia progress. Keep teammate-entered information separate from imported data.
 - Target daily automatic refresh and a manual trigger, plus immediate character lookups when an editor adds a guildmate. Compare automatic code deployment and manual copy/paste rather than assuming either is necessary.
 - Consult the grilling and domain-modeling skills for decision tickets.
 - Local Markdown is the fallback tracker: each linked file is an issue; its status, assignee, labels, and blockers are in its header. Open, unassigned issues whose blockers are closed form the frontier. Record resolutions in the issue, then close it and add a linked gist below.
@@ -34,6 +34,7 @@ An implementation-ready handoff for a GitHub-hosted project that maintains a Goo
 - [Onyxia quest progress mapping](onyxia-quest-mapping.md): Blizzard describes faction questlines and the amulet requirement, but Forever quest IDs and completed-quest completeness remain unverified.
 - [Regression and acceptance criteria](test-acceptance.md): Require isolated Apps Script checks before merge and separate owner-controlled live checks before use and after relevant integration changes.
 - [Apps Script-only refresh architecture](apps-script-only-refresh.md): Use bound Apps Script for all refreshes, with bounded continuation, script coordination, and unverified no-billing feasibility.
+- [Roster character item level](roster-item-level.md): Add equipped and best-available character item-level columns using matching API values only; availability requires verification.
 
 ## Not yet specified
 

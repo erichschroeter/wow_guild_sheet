@@ -68,8 +68,8 @@ test('fetches and caches levels only from matching Forever item links', () => {
   ]);
   const client = h.api.client('id', 'secret');
   const reference = {id: 42, key: {href: 'https://us.api.blizzard.com/data/wow/item/42?namespace=static-1.60.1_70399-forever-us'}};
-  assert.equal(client.itemLevel(reference), 123);
-  assert.equal(client.itemLevel(reference), 123);
+  assert.deepEqual(JSON.parse(JSON.stringify(client.itemLevel(reference))), {level: 123, source: 'forever'});
+  assert.deepEqual(JSON.parse(JSON.stringify(client.itemLevel(reference))), {level: 123, source: 'forever'});
   assert.equal(h.calls.length, 2);
   assert.equal(h.calls[1].options.headers.Authorization, 'Bearer test-token');
   assert.equal(h.calls[1].options.followRedirects, false);
@@ -89,14 +89,30 @@ test('preserves a numeric zero item level', () => {
     {status: 200, body: {id: 42, level: 0}},
   ]);
   const client = h.api.client('id', 'secret');
-  assert.equal(client.itemLevel({id: 42, key: {
+  assert.deepEqual(JSON.parse(JSON.stringify(client.itemLevel({id: 42, key: {
     href: 'https://us.api.blizzard.com/data/wow/item/42?namespace=static-1-forever-us',
-  }}), 0);
+  }}))), {level: 0, source: 'forever'});
+});
+
+test('uses Classic Era only after a Forever item 404 and caches the labeled result', () => {
+  const h = harness([
+    {status: 200, body: {access_token: 'test-token'}},
+    {status: 404, body: {}},
+    {status: 200, body: {id: 42, level: 123}},
+  ]);
+  const client = h.api.client('id', 'secret');
+  const ref = {id: 42, key: {href: 'https://us.api.blizzard.com/data/wow/item/42?namespace=static-1-forever-us'}};
+  assert.deepEqual(JSON.parse(JSON.stringify(client.itemLevel(ref))), {level: 123, source: 'classic-era'});
+  assert.deepEqual(JSON.parse(JSON.stringify(client.itemLevel(ref))), {level: 123, source: 'classic-era'});
+  assert.equal(h.calls.length, 3);
+  assert.match(h.calls[1].url, /namespace=static-1-forever-us$/);
+  assert.match(h.calls[2].url, /\/data\/wow\/item\/42\?namespace=static-classic1x-us$/);
 });
 
 test('item lookup reports missing and malformed levels without exposing response data', () => {
   const h = harness([
     {status: 200, body: {access_token: 'test-token'}},
+    {status: 404, body: {}},
     {status: 404, body: {}},
     {status: 200, body: {id: 43, level: 'bad'}},
     {status: 200, body: {id: 99, level: 10}},
@@ -107,5 +123,34 @@ test('item lookup reports missing and malformed levels without exposing response
   assert.throws(() => client.itemLevel(ref(42)), error => error.category === 'missing');
   assert.throws(() => client.itemLevel(ref(43)), /valid level/);
   assert.throws(() => client.itemLevel(ref(44)), /identity/);
-  assert.equal(h.calls.length, 4);
+  assert.equal(h.calls.length, 5);
+});
+
+test('fallback is not attempted on non-404 errors and validates the fallback item identity', () => {
+  const ref = {id: 42, key: {href: 'https://us.api.blizzard.com/data/wow/item/42?namespace=static-1-forever-us'}};
+  const denied = harness([{status: 200, body: {access_token: 'token'}}, {status: 403, body: {}}]);
+  assert.throws(() => denied.api.client('id', 'secret').itemLevel(ref), error => error.category === 'credentials');
+  assert.equal(denied.calls.length, 2);
+
+  const mismatch = harness([
+    {status: 200, body: {access_token: 'token'}}, {status: 404, body: {}},
+    {status: 200, body: {id: 99, level: 50}},
+  ]);
+  assert.throws(() => mismatch.api.client('id', 'secret').itemLevel(ref), /identity/);
+});
+
+test('fallback credentials failures are surfaced and transient Forever failures do not fall back', () => {
+  const ref = {id: 42, key: {href: 'https://us.api.blizzard.com/data/wow/item/42?namespace=static-1-forever-us'}};
+  const denied = harness([
+    {status: 200, body: {access_token: 'token'}}, {status: 404, body: {}}, {status: 401, body: {}},
+  ]);
+  assert.throws(() => denied.api.client('id', 'secret').itemLevel(ref), error => error.category === 'credentials');
+
+  const transient = harness([
+    {status: 200, body: {access_token: 'token'}},
+    {status: 503, body: {}}, {status: 503, body: {}}, {status: 503, body: {}},
+  ]);
+  assert.throws(() => transient.api.client('id', 'secret').itemLevel(ref), error => error.category === 'transient');
+  assert.equal(transient.calls.length, 4);
+  assert.ok(transient.calls.slice(1).every(call => call.url.includes('static-1-forever-us')));
 });

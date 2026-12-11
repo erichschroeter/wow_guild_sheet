@@ -10,6 +10,7 @@ namespace Refresh {
       resistances: Core.Resistances;
       levels: Record<string, number>;
       itemLevelFailures: number;
+      classicFallbackSlots: string[];
       itemIdentities: Record<string, string | null>;
     }
     | {section: 'professions'; ok: true; value: string}
@@ -34,7 +35,7 @@ namespace Refresh {
   }
 
   export function character(
-    client: {get(name: string, path: string): unknown; itemLevel(reference: unknown): number},
+    client: {get(name: string, path: string): unknown; itemLevel(reference: unknown): Blizzard.ItemLevel},
     name: string,
     emit: (update: Update) => void,
   ): void {
@@ -67,6 +68,7 @@ namespace Refresh {
     if (equipment && rarities && resistances && references) {
       const levels: Record<string, number> = {};
       const itemIdentities: Record<string, string | null> = {};
+      const classicFallbackSlots: string[] = [];
       let itemLevelFailures = 0;
       let transientFailure = false;
       for (const [slot, item] of Object.entries(references)) {
@@ -76,14 +78,17 @@ namespace Refresh {
           continue;
         }
         try {
-          levels[slot] = client.itemLevel(item.reference);
+          const result = client.itemLevel(item.reference);
+          levels[slot] = result.level;
+          if (result.source === 'classic-era') classicFallbackSlots.push(slot);
         } catch (error) {
           if (!(error instanceof Blizzard.RequestError) || error.category === 'credentials') throw error;
           itemLevelFailures++;
           transientFailure = error.category === 'transient';
         }
       }
-      emit({section: 'equipment', ok: true, value: equipment, rarities, resistances, levels, itemLevelFailures, itemIdentities});
+      emit({section: 'equipment', ok: true, value: equipment, rarities, resistances,
+        levels, itemLevelFailures, itemIdentities, classicFallbackSlots});
     }
 
     let professions: string | undefined;

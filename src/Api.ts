@@ -1,4 +1,6 @@
 namespace Blizzard {
+  export interface ItemLevel {level: number; source: 'forever' | 'classic-era'}
+
   export class RequestError extends Error {
     constructor(public readonly category: 'credentials' | 'transient' | 'missing' | 'error',
                 message: string) {
@@ -39,7 +41,7 @@ namespace Blizzard {
 
   export function client(clientId: string, clientSecret: string): {
     get(name: string, path: string): unknown;
-    itemLevel(reference: unknown): number;
+    itemLevel(reference: unknown): ItemLevel;
   } {
     if (!clientId || !clientSecret) {
       throw new RequestError('credentials', 'Blizzard credentials are not configured.');
@@ -55,7 +57,7 @@ namespace Blizzard {
     if (typeof token !== 'string' || !token) {
       throw new RequestError('credentials', 'Blizzard token response is invalid.');
     }
-    const itemLevels = new Map<string, number | RequestError>();
+    const itemLevels = new Map<string, ItemLevel | RequestError>();
     return {
       get(name: string, path: string): unknown {
         if (!['', '/equipment', '/professions', '/quests/completed'].includes(path)) {
@@ -65,7 +67,7 @@ namespace Blizzard {
           Core.slug(name) + path + '?namespace=profile-forever-us';
         return request(url, {method: 'get', headers: {Authorization: 'Bearer ' + token}});
       },
-      itemLevel(reference: unknown): number {
+      itemLevel(reference: unknown): ItemLevel {
         if (reference === null || typeof reference !== 'object' || Array.isArray(reference)) {
           throw new RequestError('error', 'Equipment item reference is missing.');
         }
@@ -84,23 +86,36 @@ namespace Blizzard {
         if (cached instanceof RequestError) throw cached;
         if (cached !== undefined) return cached;
         let data: unknown;
+        let source: ItemLevel['source'] = 'forever';
+        const options: GoogleAppsScript.URL_Fetch.URLFetchRequestOptions = {
+          method: 'get', followRedirects: false, headers: {Authorization: 'Bearer ' + token},
+        };
         try {
-          data = request(href, {method: 'get', followRedirects: false, headers: {Authorization: 'Bearer ' + token}});
+          data = request(href, options);
         } catch (error) {
-          if (error instanceof RequestError && error.category === 'missing') itemLevels.set(href, error);
-          throw error;
+          if (!(error instanceof RequestError) || error.category !== 'missing') throw error;
+          source = 'classic-era';
+          try {
+            data = request(`https://us.api.blizzard.com/data/wow/item/${item.id}?namespace=static-classic1x-us`, options);
+          } catch (fallbackError) {
+            if (fallbackError instanceof RequestError && fallbackError.category === 'missing') {
+              itemLevels.set(href, fallbackError);
+            }
+            throw fallbackError;
+          }
         }
         const response = data !== null && typeof data === 'object' && !Array.isArray(data)
           ? data as Record<string, unknown> : undefined;
         const level = response?.level;
-        if (response?.id !== undefined && response.id !== item.id) {
+        if ((source === 'classic-era' || response?.id !== undefined) && response?.id !== item.id) {
           throw new RequestError('error', 'Item response identity does not match the equipment.');
         }
         if (typeof level !== 'number' || !Number.isSafeInteger(level) || level < 0) {
           throw new RequestError('error', 'Item response has no valid level.');
         }
-        itemLevels.set(href, level);
-        return level;
+        const result: ItemLevel = {level, source};
+        itemLevels.set(href, result);
+        return result;
       },
     };
   }

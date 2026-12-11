@@ -76,6 +76,7 @@ namespace Store {
     ARTIFACT: '#E6CC80',
     HEIRLOOM: '#00CCFF',
   };
+  const CLASSIC_FALLBACK_COLOR = '#FFF2CC';
   const STATUS_HEADERS = ['Refresh status', 'Details'];
 
   interface RosterMigration {
@@ -539,7 +540,8 @@ namespace Store {
     rarities: Record<string, string | null> = {},
     levels: Record<string, number> = {},
     identities: Record<string, string | null> = {},
-  ): void {
+    classicFallbackSlots: string[] = [],
+  ): number {
     const gear = sheet('Gear');
     const entries = rows(gear, GEAR_HEADERS.length);
     const matches = entries.map((entry, i) => entry[GEAR_ROW_ID] === ticket.rowId ? i + 2 : 0).filter(Boolean);
@@ -549,6 +551,8 @@ namespace Store {
     const previous = readItemState(old[GEAR_STATE_COLUMN]);
     const state: Record<string, ItemState> = {};
     const displayLevels: Record<string, number> = {};
+    const fallbacks = new Set(classicFallbackSlots);
+    const displayedFallbacks = new Set<string>();
     for (const slot of Core.SLOTS) {
       if (!Object.prototype.hasOwnProperty.call(identities, slot)) continue;
       const name = values[slot] || Core.UNKNOWN;
@@ -578,6 +582,7 @@ namespace Store {
         manual = true;
       }
       if (level !== null) displayLevels[slot] = level;
+      if (level !== null && !manual && fallbacks.has(slot)) displayedFallbacks.add(slot);
       state[slot] = {identity: identity ?? (sameItem ? prior.identity : null), name, value: level, manual};
     }
     const encodedState = encodeItemState(state);
@@ -585,7 +590,9 @@ namespace Store {
       [values[slot] || Core.UNKNOWN, displayLevels[slot] ?? '']), timestamp, ticket.rowId, encodedState]);
     gear.getRange(row, 2).setFormula(gearScoreFormula(row));
     gear.getRange(row, GEAR_ITEM_START_COLUMN, 1, Core.SLOTS.length * 2)
-      .setBackgrounds([Core.SLOTS.flatMap(slot => [rarityColor(rarities[slot]), null])]);
+      .setBackgrounds([Core.SLOTS.flatMap(slot =>
+        [rarityColor(rarities[slot]), displayedFallbacks.has(slot) ? CLASSIC_FALLBACK_COLOR : null])]);
+    return displayedFallbacks.size;
   }
 
   export function commit(ticket: Ticket, update: Refresh.Update, timestamp: string): boolean {
@@ -620,11 +627,15 @@ namespace Store {
         write(roster, rowNumber, COL.characterId, [update.value.id]);
         writeSectionStatus(roster, rowNumber, update.section, 'Pending: Onyxia', timestamp);
       } else if (update.section === 'equipment') {
-        updateGear(ticket, update.value, timestamp, update.rarities, update.levels, update.itemIdentities);
+        const fallbackCount = updateGear(ticket, update.value, timestamp, update.rarities,
+          update.levels, update.itemIdentities, update.classicFallbackSlots);
         write(roster, rowNumber, COL[RESISTANCE_FIELDS[0]],
           update.resistances.map(value => value === null ? Core.UNKNOWN : value));
-        writeSectionStatus(roster, rowNumber, update.section, update.itemLevelFailures
-          ? `Partial: item levels unavailable (${update.itemLevelFailures})` : 'Fresh', timestamp);
+        const issues: string[] = [];
+        if (update.itemLevelFailures) issues.push(`item levels unavailable (${update.itemLevelFailures})`);
+        if (fallbackCount) issues.push(`Classic Era fallback (${fallbackCount}); yellow lvl is unverified`);
+        writeSectionStatus(roster, rowNumber, update.section, issues.length
+          ? `Partial: ${issues.join('; ')}` : 'Fresh', timestamp);
       } else if (update.section === 'professions') {
         write(roster, rowNumber, COL.professions, [update.value]);
         writeSectionStatus(roster, rowNumber, update.section, 'Fresh', timestamp);
