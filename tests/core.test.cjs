@@ -52,6 +52,16 @@ test('maps equipment rarity types by slot and leaves missing quality unknown', (
   assert.equal(rarities.FEET, null);
 });
 
+test('item identities distinguish equipment variants and reject malformed identities', () => {
+  const refs = core.equipmentItemReferences({equipped_items: [
+    {slot: {type: 'HEAD'}, item: {id: 42}, context: 1, bonus_list: [3]},
+    {slot: {type: 'CHEST'}, item: {id: 42}, context: 1, bonus_list: [4]},
+    {slot: {type: 'FEET'}, item: {id: 0}},
+  ]});
+  assert.notEqual(refs.HEAD.identity, refs.CHEST.identity);
+  assert.equal(refs.FEET.identity, null);
+});
+
 test('sums reported resistance stats without confusing damage bonuses', () => {
   const data = {equipped_items: [
     {stats: [

@@ -95,13 +95,25 @@ namespace Core {
     return result;
   }
 
-  export function equipmentItemReferences(data: unknown): Record<string, unknown> {
-    const result: Record<string, unknown> = {};
+  export interface EquipmentItemReference {reference: unknown; identity: string | null}
+
+  export function equipmentItemReferences(data: unknown): Record<string, EquipmentItemReference> {
+    const result: Record<string, EquipmentItemReference> = {};
     for (const value of equipmentItems(data)) {
       const item = object(value);
       const slot = object(item?.slot)?.type;
       if (typeof slot === 'string' && SLOTS.some(known => known === slot)) {
-        result[slot] = item?.item;
+        const reference = item?.item;
+        const id = object(reference)?.id;
+        const context = item?.context;
+        const bonuses = item?.bonus_list;
+        const validContext = context === undefined || typeof context === 'string' ||
+          (typeof context === 'number' && Number.isSafeInteger(context));
+        const validBonuses = bonuses === undefined ||
+          (Array.isArray(bonuses) && bonuses.every(bonus => Number.isSafeInteger(bonus)));
+        const identity = typeof id === 'number' && Number.isSafeInteger(id) && id > 0 &&
+          validContext && validBonuses ? JSON.stringify([id, context ?? null, bonuses ?? []]) : null;
+        result[slot] = {reference, identity};
       }
     }
     return result;

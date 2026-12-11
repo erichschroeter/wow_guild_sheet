@@ -10,6 +10,7 @@ namespace Refresh {
       resistances: Core.Resistances;
       levels: Record<string, number>;
       itemLevelFailures: number;
+      itemIdentities: Record<string, string | null>;
     }
     | {section: 'professions'; ok: true; value: string}
     | {section: 'attunement'; ok: true; value: boolean}
@@ -52,7 +53,7 @@ namespace Refresh {
     let equipment: Record<string, string> | undefined;
     let rarities: Record<string, string | null> | undefined;
     let resistances: Core.Resistances | undefined;
-    let references: Record<string, unknown> | undefined;
+    let references: Record<string, Core.EquipmentItemReference> | undefined;
     try {
       const data = client.get(name, '/equipment');
       verifyIdentity(data, profile.id);
@@ -65,22 +66,24 @@ namespace Refresh {
     }
     if (equipment && rarities && resistances && references) {
       const levels: Record<string, number> = {};
+      const itemIdentities: Record<string, string | null> = {};
       let itemLevelFailures = 0;
       let transientFailure = false;
-      for (const [slot, reference] of Object.entries(references)) {
+      for (const [slot, item] of Object.entries(references)) {
+        itemIdentities[slot] = item.identity;
         if (transientFailure) {
           itemLevelFailures++;
           continue;
         }
         try {
-          levels[slot] = client.itemLevel(reference);
+          levels[slot] = client.itemLevel(item.reference);
         } catch (error) {
           if (!(error instanceof Blizzard.RequestError) || error.category === 'credentials') throw error;
           itemLevelFailures++;
           transientFailure = error.category === 'transient';
         }
       }
-      emit({section: 'equipment', ok: true, value: equipment, rarities, resistances, levels, itemLevelFailures});
+      emit({section: 'equipment', ok: true, value: equipment, rarities, resistances, levels, itemLevelFailures, itemIdentities});
     }
 
     let professions: string | undefined;

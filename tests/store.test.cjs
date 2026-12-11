@@ -37,6 +37,10 @@ class Sheet {
           Array.from({length: width}, (_, x) => sheet.rows[row + y - 1]?.[col + x - 1] ?? ''));
       },
       getValue() { return this.getValues()[0][0]; },
+      getFormulas() {
+        return this.getValues().map(valuesRow => valuesRow.map(value =>
+          typeof value === 'string' && value.startsWith('=') ? value : ''));
+      },
       setValues(values) {
         sheet.maxColumns = Math.max(sheet.maxColumns, col + width - 1);
         values.forEach((valuesRow, y) => {
@@ -46,6 +50,7 @@ class Sheet {
         return this;
       },
       setValue(value) { return this.setValues([[value]]); },
+      setFormula(formula) { return this.setValue(formula); },
       setBackground(color) {
         sheet.backgrounds.set(`${row}:${col}`, color);
         return this;
@@ -157,6 +162,24 @@ function value(roster, row, header) {
   return roster.getRange(row, col(roster, header)).getValues()[0][0];
 }
 
+function score(sheet, row) {
+  const formula = sheet.getRange(row, 2).getFormulas()[0][0].slice(1);
+  const expression = formula.replace(/\b([A-Z]+)(\d+)\b/g, (_, letters, number) => {
+    let column = 0;
+    for (const letter of letters) column = column * 26 + letter.charCodeAt(0) - 64;
+    return `cell(${number},${column})`;
+  });
+  return vm.runInNewContext(expression, {
+    cell: (r, c) => sheet.getRange(r, c).getValue(),
+    SEARCH: (needle, haystack) => String(haystack).indexOf(needle) + 1,
+    IFERROR: (result, fallback) => typeof result === 'number' && !Number.isFinite(result) ? fallback : result,
+    IF: (condition, yes, no) => condition ? yes : no,
+    ISNUMBER: number => typeof number === 'number',
+    ROUND: (number, places) => Math.round(number * 10 ** places) / 10 ** places,
+    FALSE: false,
+  });
+}
+
 function harness() {
   let uuid = 0;
   let locked = false;
@@ -251,11 +274,106 @@ test('gear level columns are compact, display values, and mark incomplete lookup
   h.store.commit(ticket, {
     section: 'equipment', ok: true, value: {HEAD: 'Hat', CHEST: 'Robe'},
     rarities: {HEAD: 'EPIC'}, levels: {HEAD: 123}, itemLevelFailures: 1,
+    itemIdentities: {HEAD: 'head', CHEST: 'chest'},
     resistances: [0, 0, 0, 0, 0],
   }, '2026-12-07T00:00:00Z');
   assert.equal(h.gear.getRange(2, col(h.gear, 'HEAD') + 1).getValue(), 123);
   assert.equal(h.gear.getRange(2, col(h.gear, 'CHEST') + 1).getValue(), '');
   assert.match(value(h.roster, 2, 'Gear status'), /^Partial:.*1/);
+});
+
+test('gear score uses zero for missing equipped levels and updates for manual edits', () => {
+  const h = harness();
+  assert.equal(h.gear.getRange(1, 2).getValue(), 'iLvl est.');
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  const update = {
+    section: 'equipment', ok: true, value: {HEAD: 'Hat', CHEST: 'Robe', SHIRT: 'Shirt'},
+    rarities: {}, levels: {HEAD: 100, SHIRT: 999}, itemLevelFailures: 1,
+    itemIdentities: {HEAD: 'head', CHEST: 'chest', SHIRT: 'shirt'}, resistances: [0, 0, 0, 0, 0],
+  };
+  h.store.commit(ticket, update, '2026-12-07T00:00:00Z');
+  assert.equal(score(h.gear, 2), 50);
+  h.gear.getRange(2, col(h.gear, 'CHEST') + 1).setValue(40);
+  assert.equal(score(h.gear, 2), 70);
+  h.store.commit(ticket, {...update, levels: {HEAD: 110, SHIRT: 999}}, '2026-12-07T00:01:00Z');
+  assert.equal(h.gear.getRange(2, col(h.gear, 'CHEST') + 1).getValue(), 40);
+  assert.equal(score(h.gear, 2), 75);
+  h.store.commit(ticket, {...update, itemIdentities: {...update.itemIdentities, CHEST: 'other'}}, '2026-12-07T00:02:00Z');
+  assert.equal(h.gear.getRange(2, col(h.gear, 'CHEST') + 1).getValue(), '');
+  assert.equal(score(h.gear, 2), 50);
+});
+
+test('manual levels survive a newly available API value and can be cleared', () => {
+  const h = harness();
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  const update = {
+    section: 'equipment', ok: true, value: {HEAD: 'Hat'}, rarities: {}, levels: {},
+    itemIdentities: {HEAD: 'head'}, itemLevelFailures: 1, resistances: [0, 0, 0, 0, 0],
+  };
+  h.store.commit(ticket, update, '2026-12-07T00:00:00Z');
+  const level = h.gear.getRange(2, col(h.gear, 'HEAD') + 1);
+  level.setValue(88);
+  h.store.commit(ticket, {...update, levels: {HEAD: 90}, itemLevelFailures: 0}, '2026-12-07T00:01:00Z');
+  assert.equal(level.getValue(), 88);
+  level.setValue('');
+  h.store.commit(ticket, {...update, levels: {HEAD: 90}, itemLevelFailures: 0}, '2026-12-07T00:02:00Z');
+  assert.equal(level.getValue(), 90);
+});
+
+test('a manual level survives temporarily missing identity and resets for a different item ID', () => {
+  const h = harness();
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  const update = {
+    section: 'equipment', ok: true, value: {HEAD: 'Hat'}, rarities: {}, levels: {},
+    itemIdentities: {HEAD: 'first'}, itemLevelFailures: 1, resistances: [0, 0, 0, 0, 0],
+  };
+  h.store.commit(ticket, update, '2026-12-07T00:00:00Z');
+  const level = h.gear.getRange(2, col(h.gear, 'HEAD') + 1);
+  level.setValue(88);
+  h.store.commit(ticket, {...update, itemIdentities: {HEAD: null}}, '2026-12-07T00:01:00Z');
+  assert.equal(level.getValue(), 88);
+  h.store.commit(ticket, {...update, itemIdentities: {HEAD: 'second'}}, '2026-12-07T00:02:00Z');
+  assert.equal(level.getValue(), '');
+});
+
+test('score counts an equipped unknown level as zero, excludes empty slots, and shows blank for no gear', () => {
+  const h = harness();
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  const update = {
+    section: 'equipment', ok: true, value: {}, rarities: {}, levels: {},
+    itemIdentities: {}, itemLevelFailures: 0, resistances: [0, 0, 0, 0, 0],
+  };
+  h.store.commit(ticket, update, '2026-12-07T00:00:00Z');
+  assert.equal(score(h.gear, 2), '');
+  h.store.commit(ticket, {
+    ...update, value: {MAIN_HAND: 'Weapon', RANGED: 'Ranged'},
+    itemIdentities: {MAIN_HAND: 'weapon', RANGED: 'ranged'}, levels: {RANGED: 7},
+    itemLevelFailures: 1,
+  }, '2026-12-07T00:01:00Z');
+  assert.equal(score(h.gear, 2), 3.5);
+});
+
+test('current Gear layout migrates existing levels and preserves edits made before its next refresh', () => {
+  const h = harness();
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  const update = {
+    section: 'equipment', ok: true, value: {HEAD: 'Hat'}, rarities: {}, levels: {HEAD: 123},
+    itemIdentities: {HEAD: 'head'}, itemLevelFailures: 0, resistances: [0, 0, 0, 0, 0],
+  };
+  h.store.commit(ticket, update, '2026-12-07T00:00:00Z');
+  h.gear.deleteColumn(col(h.gear, 'Item state'));
+  h.gear.deleteColumn(col(h.gear, 'iLvl est.'));
+  h.store.setup();
+  assert.equal(score(h.gear, 2), 123);
+  h.gear.getRange(2, col(h.gear, 'HEAD') + 1).setValue(155);
+  h.store.commit(ticket, update, '2026-12-07T00:01:00Z');
+  assert.equal(h.gear.getRange(2, col(h.gear, 'HEAD') + 1).getValue(), 155);
+  assert.equal(score(h.gear, 2), 155);
 });
 
 test('old Gear layout migration resumes after interruption without losing data or custom columns', () => {
@@ -264,10 +382,13 @@ test('old Gear layout migration resumes after interruption without losing data o
   const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
   h.store.commit(ticket, {
     section: 'equipment', ok: true, value: {HEAD: 'Hat'}, rarities: {HEAD: 'EPIC'},
-    levels: {HEAD: 123}, itemLevelFailures: 0, resistances: [0, 0, 0, 0, 0],
+    levels: {HEAD: 123}, itemLevelFailures: 0, itemIdentities: {HEAD: 'head'},
+    resistances: [0, 0, 0, 0, 0],
   }, '2026-12-07T00:00:00Z');
-  h.gear.getRange(1, col(h.gear, 'Row ID') + 1).setValue('Custom');
+  h.gear.getRange(1, col(h.gear, 'Item state') + 1).setValue('Custom');
   h.gear.getRange(2, col(h.gear, 'Custom')).setValue('keep');
+  h.gear.deleteColumn(col(h.gear, 'Item state'));
+  h.gear.deleteColumn(col(h.gear, 'iLvl est.'));
   for (let column = col(h.gear, 'Row ID') - 1; column > 1; column--) {
     if (h.gear.getRange(1, column).getValue() === 'lvl') h.gear.deleteColumn(column);
   }
@@ -285,7 +406,7 @@ test('old Gear layout migration resumes after interruption without losing data o
 test('new Gear rows put Row ID after Updated and remain linked through refresh and cleanup', () => {
   const h = harness();
   assert.equal(h.gear.rows[0][0], 'Character');
-  assert.deepEqual(h.gear.rows[0].slice(-2), ['Updated', 'Row ID']);
+  assert.deepEqual(h.gear.rows[0].slice(-3), ['Updated', 'Row ID', 'Item state']);
   h.roster.getRange(2, 1).setValue('Example Name');
   const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
   const update = {section: 'equipment', ok: true, value: {HEAD: 'Hat'}, rarities: {HEAD: 'EPIC'}, resistances: [0, 0, 0, 0, 0]};
@@ -306,8 +427,10 @@ test('legacy Gear layout migrates during cleanup, preserving data, color, and tr
   h.roster.getRange(2, 1).setValue('Example Name');
   const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
   h.store.commit(ticket, {section: 'equipment', ok: true, value: {HEAD: 'Hat'}, rarities: {HEAD: 'EPIC'}, resistances: [0, 0, 0, 0, 0]}, '2026-12-07T00:00:00Z');
-  h.gear.getRange(1, col(h.gear, 'Row ID') + 1).setValue('Custom');
+  h.gear.getRange(1, col(h.gear, 'Item state') + 1).setValue('Custom');
   h.gear.getRange(2, col(h.gear, 'Custom')).setValue('keep');
+  h.gear.deleteColumn(col(h.gear, 'Item state'));
+  h.gear.deleteColumn(col(h.gear, 'iLvl est.'));
   for (let column = col(h.gear, 'Row ID') - 1; column > 1; column--) {
     if (h.gear.getRange(1, column).getValue() === 'lvl') h.gear.deleteColumn(column);
   }
