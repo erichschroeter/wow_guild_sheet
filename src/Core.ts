@@ -95,6 +95,18 @@ namespace Core {
     return result;
   }
 
+  export function equipmentItemReferences(data: unknown): Record<string, unknown> {
+    const result: Record<string, unknown> = {};
+    for (const value of equipmentItems(data)) {
+      const item = object(value);
+      const slot = object(item?.slot)?.type;
+      if (typeof slot === 'string' && SLOTS.some(known => known === slot)) {
+        result[slot] = item?.item;
+      }
+    }
+    return result;
+  }
+
   function equipmentQuality(value: unknown): string | null {
     if (typeof value === 'string' && value.trim()) return value.trim().toUpperCase();
     const quality = object(value);

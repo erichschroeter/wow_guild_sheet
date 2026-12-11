@@ -13,11 +13,19 @@ const profile = {id: 42, ruleset: {name: 'Normal'}, character_class: {name: 'Mag
 function run(responses) {
   responses = {'/quests/completed': {quests: []}, ...responses};
   const updates = [];
-  const client = {get(_name, path) {
-    const response = responses[path];
-    if (response && typeof response.category === 'string') throw response;
-    return response;
-  }};
+  const client = {
+    get(_name, path) {
+      const response = responses[path];
+      if (response && typeof response.category === 'string') throw response;
+      return response;
+    },
+    itemLevel(reference) {
+      const response = responses.itemLevels?.[reference?.id];
+      if (response && typeof response.category === 'string') throw response;
+      if (typeof response !== 'number') throw new Blizzard.RequestError('error', 'Missing item level.');
+      return response;
+    },
+  };
   let thrown;
   try {
     Refresh.character(client, 'Example Name', update => updates.push(JSON.parse(JSON.stringify(update))));
@@ -42,14 +50,42 @@ test('successful sections are independent and uncertain data stays Unknown', () 
 test('equipment refresh emits gear and reported resistance subtotals together', () => {
   const result = run({
     '': profile,
-    '/equipment': {equipped_items: [{slot: {type: 'HEAD'}, name: 'Hat', quality: {type: 'EPIC'}, stats: [
+    '/equipment': {equipped_items: [{slot: {type: 'HEAD'}, item: {id: 1}, name: 'Hat', quality: {type: 'EPIC'}, stats: [
       {type: {type: 'SHADOW_RESISTANCE'}, value: 10},
     ]}]},
+    itemLevels: {1: 123},
     '/professions': {primaries: []},
   });
   assert.deepEqual(result.updates[1].resistances, [0, 0, 0, 10, 0]);
   assert.equal(result.updates[1].value.HEAD, 'Hat');
   assert.equal(result.updates[1].rarities.HEAD, 'EPIC');
+  assert.equal(result.updates[1].levels.HEAD, 123);
+  assert.equal(result.updates[1].itemLevelFailures, 0);
+});
+
+test('unavailable item levels do not discard gear and transient errors stop further lookups', () => {
+  const items = [1, 2, 3, 4].map((id, i) => ({
+    slot: {type: ['HEAD', 'CHEST', 'LEGS', 'FEET'][i]}, item: {id}, name: 'Item',
+  }));
+  const result = run({
+    '': profile, '/equipment': {equipped_items: items}, '/professions': {primaries: []},
+    itemLevels: {
+      1: 120, 2: new Blizzard.RequestError('missing', 'not found'),
+      3: new Blizzard.RequestError('transient', 'temporary'), 4: 99,
+    },
+  });
+  assert.deepEqual(result.updates[1].levels, {HEAD: 120});
+  assert.equal(result.updates[1].itemLevelFailures, 3);
+  assert.equal(result.updates[1].value.FEET, 'Item');
+  assert.equal(result.updates[2].section, 'professions');
+});
+
+test('item lookup credentials errors stop the refresh', () => {
+  const result = run({
+    '': profile, '/equipment': {equipped_items: [{slot: {type: 'HEAD'}, item: {id: 1}}]},
+    itemLevels: {1: new Blizzard.RequestError('credentials', 'bad credentials')},
+  });
+  assert.equal(result.thrown.category, 'credentials');
 });
 
 test('profile failure does not attach other sections to an unverified character', () => {

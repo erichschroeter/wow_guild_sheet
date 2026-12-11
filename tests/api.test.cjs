@@ -60,3 +60,52 @@ test('invalid credentials are classified without exposing response bodies', () =
   assert.throws(() => h.api.client('id', 'secret'),
     error => error.category === 'credentials' && !error.message.includes('secret-leak'));
 });
+
+test('fetches and caches levels only from matching Forever item links', () => {
+  const h = harness([
+    {status: 200, body: {access_token: 'test-token'}},
+    {status: 200, body: {id: 42, level: 123}},
+  ]);
+  const client = h.api.client('id', 'secret');
+  const reference = {id: 42, key: {href: 'https://us.api.blizzard.com/data/wow/item/42?namespace=static-1.60.1_70399-forever-us'}};
+  assert.equal(client.itemLevel(reference), 123);
+  assert.equal(client.itemLevel(reference), 123);
+  assert.equal(h.calls.length, 2);
+  assert.equal(h.calls[1].options.headers.Authorization, 'Bearer test-token');
+  assert.equal(h.calls[1].options.followRedirects, false);
+  for (const bad of [
+    {id: 43, key: reference.key},
+    {id: 42, key: {href: 'https://example.com/data/wow/item/42?namespace=static-1-forever-us'}},
+    {id: 42, key: {href: 'https://us.api.blizzard.com/data/wow/item/42?namespace=static-1-forever-us&other=1'}},
+  ]) {
+    assert.throws(() => client.itemLevel(bad), error => error.category === 'error');
+  }
+  assert.equal(h.calls.length, 2);
+});
+
+test('preserves a numeric zero item level', () => {
+  const h = harness([
+    {status: 200, body: {access_token: 'test-token'}},
+    {status: 200, body: {id: 42, level: 0}},
+  ]);
+  const client = h.api.client('id', 'secret');
+  assert.equal(client.itemLevel({id: 42, key: {
+    href: 'https://us.api.blizzard.com/data/wow/item/42?namespace=static-1-forever-us',
+  }}), 0);
+});
+
+test('item lookup reports missing and malformed levels without exposing response data', () => {
+  const h = harness([
+    {status: 200, body: {access_token: 'test-token'}},
+    {status: 404, body: {}},
+    {status: 200, body: {id: 43, level: 'bad'}},
+    {status: 200, body: {id: 99, level: 10}},
+  ]);
+  const client = h.api.client('id', 'secret');
+  const ref = id => ({id, key: {href: `https://us.api.blizzard.com/data/wow/item/${id}?namespace=static-1-forever-us`}});
+  assert.throws(() => client.itemLevel(ref(42)), error => error.category === 'missing');
+  assert.throws(() => client.itemLevel(ref(42)), error => error.category === 'missing');
+  assert.throws(() => client.itemLevel(ref(43)), /valid level/);
+  assert.throws(() => client.itemLevel(ref(44)), /identity/);
+  assert.equal(h.calls.length, 4);
+});

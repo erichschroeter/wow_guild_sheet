@@ -37,7 +37,10 @@ namespace Blizzard {
     throw new RequestError('transient', 'Blizzard request failed after retries.');
   }
 
-  export function client(clientId: string, clientSecret: string): {get(name: string, path: string): unknown} {
+  export function client(clientId: string, clientSecret: string): {
+    get(name: string, path: string): unknown;
+    itemLevel(reference: unknown): number;
+  } {
     if (!clientId || !clientSecret) {
       throw new RequestError('credentials', 'Blizzard credentials are not configured.');
     }
@@ -52,6 +55,7 @@ namespace Blizzard {
     if (typeof token !== 'string' || !token) {
       throw new RequestError('credentials', 'Blizzard token response is invalid.');
     }
+    const itemLevels = new Map<string, number | RequestError>();
     return {
       get(name: string, path: string): unknown {
         if (!['', '/equipment', '/professions', '/quests/completed'].includes(path)) {
@@ -60,6 +64,43 @@ namespace Blizzard {
         const url = 'https://us.api.blizzard.com/profile/wow/character/' +
           Core.slug(name) + path + '?namespace=profile-forever-us';
         return request(url, {method: 'get', headers: {Authorization: 'Bearer ' + token}});
+      },
+      itemLevel(reference: unknown): number {
+        if (reference === null || typeof reference !== 'object' || Array.isArray(reference)) {
+          throw new RequestError('error', 'Equipment item reference is missing.');
+        }
+        const item = reference as Record<string, unknown>;
+        const key = item.key !== null && typeof item.key === 'object' && !Array.isArray(item.key)
+          ? item.key as Record<string, unknown> : undefined;
+        const href = key?.href;
+        const match = typeof href === 'string'
+          ? /^https:\/\/us\.api\.blizzard\.com\/data\/wow\/item\/([1-9]\d*)\?namespace=(static-[a-zA-Z0-9._-]+-forever-us)$/.exec(href)
+          : null;
+        if (typeof href !== 'string' || typeof item.id !== 'number' || !Number.isSafeInteger(item.id) || item.id <= 0 ||
+            !match || String(item.id) !== match[1]) {
+          throw new RequestError('error', 'Equipment item reference is invalid.');
+        }
+        const cached = itemLevels.get(href);
+        if (cached instanceof RequestError) throw cached;
+        if (cached !== undefined) return cached;
+        let data: unknown;
+        try {
+          data = request(href, {method: 'get', followRedirects: false, headers: {Authorization: 'Bearer ' + token}});
+        } catch (error) {
+          if (error instanceof RequestError && error.category === 'missing') itemLevels.set(href, error);
+          throw error;
+        }
+        const response = data !== null && typeof data === 'object' && !Array.isArray(data)
+          ? data as Record<string, unknown> : undefined;
+        const level = response?.level;
+        if (response?.id !== undefined && response.id !== item.id) {
+          throw new RequestError('error', 'Item response identity does not match the equipment.');
+        }
+        if (typeof level !== 'number' || !Number.isSafeInteger(level) || level < 0) {
+          throw new RequestError('error', 'Item response has no valid level.');
+        }
+        itemLevels.set(href, level);
+        return level;
       },
     };
   }

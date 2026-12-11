@@ -60,7 +60,7 @@ namespace Store {
     professions: {status: 'professionsStatus', updatedAt: 'professionsAt'},
     attunement: {status: 'profileStatus', updatedAt: 'attunementAt'},
   } as const satisfies Record<Refresh.Section, {status: RosterField; updatedAt: RosterField}>;
-  const GEAR_HEADERS = ['Character', ...Core.SLOTS, 'Updated', 'Row ID'];
+  const GEAR_HEADERS = ['Character', ...Core.SLOTS.flatMap(slot => [slot, 'lvl']), 'Updated', 'Row ID'];
   const GEAR_ROW_ID = GEAR_HEADERS.indexOf('Row ID');
   const GEAR_ITEM_START_COLUMN = GEAR_HEADERS.indexOf(Core.SLOTS[0]) + 1;
   const RARITY_COLORS: Record<string, string> = {
@@ -173,13 +173,41 @@ namespace Store {
   }
 
   function ensureGearSchema(target: GoogleAppsScript.Spreadsheet.Sheet): void {
-    const headers = target.getRange(1, 1, 1, GEAR_HEADERS.length).getValues()[0];
+    const headers = target.getRange(1, 1, 1, target.getLastColumn()).getValues()[0] as string[];
     if (GEAR_HEADERS.every((header, i) => headers[i] === header)) return;
-    const legacy = ['Row ID', ...GEAR_HEADERS.slice(0, -1)];
-    if (!legacy.every((header, i) => headers[i] === header)) {
-      throw new Error('Gear already exists with different headers; no changes made.');
+    const legacy = headers[0] === 'Row ID';
+    const updated = headers.indexOf('Updated');
+    const normalized = legacy && updated > 0
+      ? [...headers.slice(1, updated + 1), 'Row ID', ...headers.slice(updated + 1)] : headers;
+    let position = 0;
+    const invalid = (): never => { throw new Error('Gear already exists with different headers; no changes made.'); };
+    if (normalized[position++] !== 'Character') invalid();
+    for (const slot of Core.SLOTS) {
+      if (normalized[position++] !== slot) invalid();
+      if (normalized[position] === 'lvl') {
+        position++;
+      } else if (normalized[position] === '') {
+        const column = position + 1 + (legacy ? 1 : 0);
+        const count = target.getLastRow() - 1;
+        if (count > 0 && target.getRange(2, column, count, 1).getValues().some(row => row[0] !== '')) invalid();
+        position++;
+      }
     }
-    target.moveColumns(target.getRange(1, 2, target.getMaxRows(), GEAR_HEADERS.length - 1), 1);
+    if (normalized[position++] !== 'Updated' || normalized[position] !== 'Row ID') invalid();
+    if (legacy) target.moveColumns(target.getRange(1, 2, target.getMaxRows(), updated), 1);
+    for (const slot of Core.SLOTS) {
+      const current = target.getRange(1, 1, 1, target.getLastColumn()).getValues()[0] as string[];
+      const column = current.indexOf(slot) + 2;
+      if (current[column - 1] === 'lvl') continue;
+      if (current[column - 1] !== '') target.insertColumnBefore(column);
+      target.getRange(1, column).setValue('lvl');
+    }
+    setGearColumnWidths(target);
+  }
+
+  function setGearColumnWidths(target: GoogleAppsScript.Spreadsheet.Sheet): void {
+    Core.SLOTS.forEach((_, index) =>
+      target.setColumnWidth(GEAR_ITEM_START_COLUMN + index * 2 + 1, COMPACT_COLUMN_WIDTHS.level));
   }
 
   export function locked<T>(work: () => T): T {
@@ -212,6 +240,9 @@ namespace Store {
     let result = book.getSheetByName(name);
     if (!result) result = book.insertSheet(name);
     if (result.getLastRow() === 0) {
+      if (result.getMaxColumns() < headers.length) {
+        result.insertColumnsAfter(result.getMaxColumns(), headers.length - result.getMaxColumns());
+      }
       result.getRange(1, 1, 1, headers.length).setValues([headers]);
       result.setFrozenRows(1);
     } else if (name === 'Roster') {
@@ -230,7 +261,8 @@ namespace Store {
   export function setup(): void {
     locked(() => {
       const roster = makeSheet('Roster', ROSTER_HEADERS);
-      makeSheet('Gear', GEAR_HEADERS);
+      const gear = makeSheet('Gear', GEAR_HEADERS);
+      setGearColumnWidths(gear);
       makeSheet('Refresh status', STATUS_HEADERS);
       roster.setColumnWidth(COL.level + 1, COMPACT_COLUMN_WIDTHS.level);
       RESISTANCE_FIELDS.forEach(field => {
@@ -373,15 +405,17 @@ namespace Store {
     values: Record<string, string>,
     timestamp: string,
     rarities: Record<string, string | null> = {},
+    levels: Record<string, number> = {},
   ): void {
     const gear = sheet('Gear');
     const entries = rows(gear, GEAR_HEADERS.length);
     const matches = entries.map((entry, i) => entry[GEAR_ROW_ID] === ticket.rowId ? i + 2 : 0).filter(Boolean);
     if (matches.length > 1) throw new Error('Duplicate gear row IDs detected.');
     const row = matches[0] || gear.getLastRow() + 1;
-    write(gear, row, 0, [ticket.name, ...Core.SLOTS.map(slot => values[slot] || Core.UNKNOWN), timestamp, ticket.rowId]);
-    gear.getRange(row, GEAR_ITEM_START_COLUMN, 1, Core.SLOTS.length)
-      .setBackgrounds([Core.SLOTS.map(slot => rarityColor(rarities[slot]))]);
+    write(gear, row, 0, [ticket.name, ...Core.SLOTS.flatMap(slot =>
+      [values[slot] || Core.UNKNOWN, levels[slot] ?? '']), timestamp, ticket.rowId]);
+    gear.getRange(row, GEAR_ITEM_START_COLUMN, 1, Core.SLOTS.length * 2)
+      .setBackgrounds([Core.SLOTS.flatMap(slot => [rarityColor(rarities[slot]), null])]);
   }
 
   export function commit(ticket: Ticket, update: Refresh.Update, timestamp: string): boolean {
@@ -416,10 +450,11 @@ namespace Store {
         write(roster, rowNumber, COL.characterId, [update.value.id]);
         writeSectionStatus(roster, rowNumber, update.section, 'Pending: Onyxia', timestamp);
       } else if (update.section === 'equipment') {
-        updateGear(ticket, update.value, timestamp, update.rarities);
+        updateGear(ticket, update.value, timestamp, update.rarities, update.levels);
         write(roster, rowNumber, COL[RESISTANCE_FIELDS[0]],
           update.resistances.map(value => value === null ? Core.UNKNOWN : value));
-        writeSectionStatus(roster, rowNumber, update.section, 'Fresh', timestamp);
+        writeSectionStatus(roster, rowNumber, update.section, update.itemLevelFailures
+          ? `Partial: item levels unavailable (${update.itemLevelFailures})` : 'Fresh', timestamp);
       } else if (update.section === 'professions') {
         write(roster, rowNumber, COL.professions, [update.value]);
         writeSectionStatus(roster, rowNumber, update.section, 'Fresh', timestamp);

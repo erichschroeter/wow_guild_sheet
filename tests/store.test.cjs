@@ -10,6 +10,8 @@ class Sheet {
     this.maxColumns = 26;
     this.failMoveAfter = 0;
     this.moveCount = 0;
+    this.failInsertAfter = 0;
+    this.insertCount = 0;
     this.columnWidths = new Map();
     this.wrappedColumns = new Set();
     this.backgrounds = new Map();
@@ -64,10 +66,33 @@ class Sheet {
   setFrozenRows() {}
   hideColumns() {}
   getMaxColumns() { return this.maxColumns; }
-  deleteColumn(col) { this.rows.forEach(row => row.splice(col - 1, 1)); this.maxColumns--; }
+  deleteColumn(col) {
+    this.rows.forEach(row => row.splice(col - 1, 1));
+    const backgrounds = new Map();
+    for (const [key, color] of this.backgrounds) {
+      const [row, column] = key.split(':').map(Number);
+      if (column !== col) backgrounds.set(`${row}:${column > col ? column - 1 : column}`, color);
+    }
+    this.backgrounds = backgrounds;
+    this.maxColumns--;
+  }
   insertColumnsAfter(col, count) {
-    this.rows.forEach(row => row.splice(col, 0, ...Array(count).fill('')));
+    this.rows.forEach(row => {
+      while (row.length < col) row.push('');
+      row.splice(col, 0, ...Array(count).fill(''));
+    });
+    const backgrounds = new Map();
+    for (const [key, color] of this.backgrounds) {
+      const [row, column] = key.split(':').map(Number);
+      backgrounds.set(`${row}:${column > col ? column + count : column}`, color);
+    }
+    this.backgrounds = backgrounds;
     this.maxColumns += count;
+    this.insertCount++;
+    if (this.failInsertAfter && this.insertCount === this.failInsertAfter) {
+      this.failInsertAfter = 0;
+      throw new Error('Simulated interrupted column insertion.');
+    }
   }
   insertColumnBefore(col) { this.insertColumnsAfter(col - 1, 1); }
   moveColumns(range, destination) {
@@ -213,6 +238,50 @@ test('gear cells show item rarity colors and clear colors when rarity is unknown
   assert.equal(h.gear.backgrounds.get(`2:${col(h.gear, 'CHEST')}`), null);
 });
 
+test('gear level columns are compact, display values, and mark incomplete lookups', () => {
+  const h = harness();
+  for (const slot of ['HEAD', 'CHEST', 'RANGED']) {
+    const levelColumn = col(h.gear, slot) + 1;
+    assert.equal(h.gear.getRange(1, levelColumn).getValue(), 'lvl');
+    assert.equal(h.gear.columnWidths.get(levelColumn), 40);
+  }
+  assert.ok(h.gear.getMaxColumns() >= h.gear.getLastColumn());
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  h.store.commit(ticket, {
+    section: 'equipment', ok: true, value: {HEAD: 'Hat', CHEST: 'Robe'},
+    rarities: {HEAD: 'EPIC'}, levels: {HEAD: 123}, itemLevelFailures: 1,
+    resistances: [0, 0, 0, 0, 0],
+  }, '2026-12-07T00:00:00Z');
+  assert.equal(h.gear.getRange(2, col(h.gear, 'HEAD') + 1).getValue(), 123);
+  assert.equal(h.gear.getRange(2, col(h.gear, 'CHEST') + 1).getValue(), '');
+  assert.match(value(h.roster, 2, 'Gear status'), /^Partial:.*1/);
+});
+
+test('old Gear layout migration resumes after interruption without losing data or custom columns', () => {
+  const h = harness();
+  h.roster.getRange(2, 1).setValue('Example Name');
+  const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
+  h.store.commit(ticket, {
+    section: 'equipment', ok: true, value: {HEAD: 'Hat'}, rarities: {HEAD: 'EPIC'},
+    levels: {HEAD: 123}, itemLevelFailures: 0, resistances: [0, 0, 0, 0, 0],
+  }, '2026-12-07T00:00:00Z');
+  h.gear.getRange(1, col(h.gear, 'Row ID') + 1).setValue('Custom');
+  h.gear.getRange(2, col(h.gear, 'Custom')).setValue('keep');
+  for (let column = col(h.gear, 'Row ID') - 1; column > 1; column--) {
+    if (h.gear.getRange(1, column).getValue() === 'lvl') h.gear.deleteColumn(column);
+  }
+  h.gear.failInsertAfter = h.gear.insertCount + 1;
+  assert.throws(() => h.store.cleanOrphanGear(), /interrupted/);
+  h.store.cleanOrphanGear();
+  assert.equal(value(h.gear, 2, 'HEAD'), 'Hat');
+  assert.equal(value(h.gear, 2, 'Row ID'), ticket.rowId);
+  assert.equal(value(h.gear, 2, 'Custom'), 'keep');
+  assert.equal(h.gear.backgrounds.get(`2:${col(h.gear, 'HEAD')}`), '#A335EE');
+  assert.equal(h.gear.getRange(1, col(h.gear, 'HEAD') + 1).getValue(), 'lvl');
+  assert.equal(h.gear.columnWidths.get(col(h.gear, 'HEAD') + 1), 40);
+});
+
 test('new Gear rows put Row ID after Updated and remain linked through refresh and cleanup', () => {
   const h = harness();
   assert.equal(h.gear.rows[0][0], 'Character');
@@ -237,16 +306,18 @@ test('legacy Gear layout migrates during cleanup, preserving data, color, and tr
   h.roster.getRange(2, 1).setValue('Example Name');
   const ticket = h.store.prepare(2, Date.parse('2026-12-07T00:00:00Z'));
   h.store.commit(ticket, {section: 'equipment', ok: true, value: {HEAD: 'Hat'}, rarities: {HEAD: 'EPIC'}, resistances: [0, 0, 0, 0, 0]}, '2026-12-07T00:00:00Z');
-  const last = col(h.gear, 'Row ID');
-  h.gear.getRange(1, last + 1).setValue('Custom');
-  h.gear.getRange(2, last + 1).setValue('keep');
-  h.gear.moveColumns(h.gear.getRange(1, last, h.gear.getMaxRows(), 1), 1);
+  h.gear.getRange(1, col(h.gear, 'Row ID') + 1).setValue('Custom');
+  h.gear.getRange(2, col(h.gear, 'Custom')).setValue('keep');
+  for (let column = col(h.gear, 'Row ID') - 1; column > 1; column--) {
+    if (h.gear.getRange(1, column).getValue() === 'lvl') h.gear.deleteColumn(column);
+  }
+  h.gear.moveColumns(h.gear.getRange(1, col(h.gear, 'Row ID'), h.gear.getMaxRows(), 1), 1);
   h.store.cleanOrphanGear();
   assert.equal(value(h.gear, 2, 'Row ID'), ticket.rowId);
   assert.equal(value(h.gear, 2, 'HEAD'), 'Hat');
   assert.equal(h.gear.backgrounds.get(`2:${col(h.gear, 'HEAD')}`), '#A335EE');
   assert.equal(value(h.gear, 2, 'Custom'), 'keep');
-  assert.deepEqual(h.gear.rows[0].slice(last - 2, last), ['Updated', 'Row ID']);
+  assert.deepEqual(h.gear.rows[0].slice(col(h.gear, 'Updated') - 1, col(h.gear, 'Row ID')), ['Updated', 'Row ID']);
   h.store.setup();
   assert.equal(h.gear.getLastRow(), 2);
 });

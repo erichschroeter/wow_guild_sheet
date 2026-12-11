@@ -8,6 +8,8 @@ namespace Refresh {
       value: Record<string, string>;
       rarities: Record<string, string | null>;
       resistances: Core.Resistances;
+      levels: Record<string, number>;
+      itemLevelFailures: number;
     }
     | {section: 'professions'; ok: true; value: string}
     | {section: 'attunement'; ok: true; value: boolean}
@@ -31,7 +33,7 @@ namespace Refresh {
   }
 
   export function character(
-    client: {get(name: string, path: string): unknown},
+    client: {get(name: string, path: string): unknown; itemLevel(reference: unknown): number},
     name: string,
     emit: (update: Update) => void,
   ): void {
@@ -50,17 +52,35 @@ namespace Refresh {
     let equipment: Record<string, string> | undefined;
     let rarities: Record<string, string | null> | undefined;
     let resistances: Core.Resistances | undefined;
+    let references: Record<string, unknown> | undefined;
     try {
       const data = client.get(name, '/equipment');
       verifyIdentity(data, profile.id);
       equipment = Core.equipment(data);
       rarities = Core.equipmentRarities(data);
       resistances = Core.gearResistances(data);
+      references = Core.equipmentItemReferences(data);
     } catch (error) {
       failure('equipment', error, emit);
     }
-    if (equipment && rarities && resistances) {
-      emit({section: 'equipment', ok: true, value: equipment, rarities, resistances});
+    if (equipment && rarities && resistances && references) {
+      const levels: Record<string, number> = {};
+      let itemLevelFailures = 0;
+      let transientFailure = false;
+      for (const [slot, reference] of Object.entries(references)) {
+        if (transientFailure) {
+          itemLevelFailures++;
+          continue;
+        }
+        try {
+          levels[slot] = client.itemLevel(reference);
+        } catch (error) {
+          if (!(error instanceof Blizzard.RequestError) || error.category === 'credentials') throw error;
+          itemLevelFailures++;
+          transientFailure = error.category === 'transient';
+        }
+      }
+      emit({section: 'equipment', ok: true, value: equipment, rarities, resistances, levels, itemLevelFailures});
     }
 
     let professions: string | undefined;
